@@ -1,0 +1,6 @@
+{
+  "name": "LATIMO - Outillage, Jardinage et Bricolage en Tunisie",
+  "description": "Plateforme e-commerce d'outillage professionnel, jardinage et bricolage en Tunisie avec démonstration interactive et tableau de bord d'administration en temps réel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
