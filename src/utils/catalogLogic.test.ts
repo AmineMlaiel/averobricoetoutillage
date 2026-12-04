@@ -9,6 +9,10 @@ import {
   validateProductInput,
   isSecretAdminHash,
   authenticateAdminAccount,
+  authenticateClientAccount,
+  validateClientRegistration,
+  createClientAccountAndSession,
+  filterClientOrders,
   validateOrderInput,
   createCustomerOrder,
   buildWhatsAppOrderUrl,
@@ -248,3 +252,73 @@ test('buildWhatsAppOrderUrl generates clean https://wa.me/21620888607 URL with c
   assert.ok(decoded.includes('179.280 TND'));
   assert.ok(decoded.includes('Amine'));
 });
+
+test('authenticateClientAccount logs in client by email or phone number', () => {
+  const byEmail = authenticateClientAccount('amine@avero.tn', 'client2026');
+  assert.ok(byEmail);
+  assert.equal(byEmail.fullName, 'Mohamed Amine Ben Salah');
+
+  const byPhone = authenticateClientAccount('22458910', 'client2026');
+  assert.ok(byPhone);
+  assert.equal(byPhone.email, 'amine@avero.tn');
+
+  const invalid = authenticateClientAccount('amine@avero.tn', 'wrongpass');
+  assert.equal(invalid, null);
+});
+
+test('validateClientRegistration and createClientAccountAndSession validate and register new client', () => {
+  const invalid = validateClientRegistration({
+    fullName: 'A',
+    phone: '123',
+    email: 'invalid-email',
+    password: '123',
+  });
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.fullName);
+  assert.ok(invalid.errors.phone);
+  assert.ok(invalid.errors.email);
+  assert.ok(invalid.errors.password);
+
+  const duplicate = validateClientRegistration({
+    fullName: 'Amine Dup',
+    phone: '22 458 910',
+    email: 'amine@avero.tn',
+    password: 'password123',
+  });
+  assert.equal(duplicate.valid, false);
+  assert.ok(duplicate.errors.email);
+
+  const valid = validateClientRegistration({
+    fullName: 'Sonia Mansouri',
+    phone: '98 765 432',
+    email: 'sonia.mansouri@example.tn',
+    password: 'secret123',
+  });
+  assert.equal(valid.valid, true);
+
+  const { account, session } = createClientAccountAndSession({
+    fullName: 'Sonia Mansouri',
+    phone: '98 765 432',
+    email: 'sonia.mansouri@example.tn',
+    password: 'secret123',
+  });
+  assert.equal(account.fullName, 'Sonia Mansouri');
+  assert.equal(session.email, 'sonia.mansouri@example.tn');
+
+  const order = createCustomerOrder(
+    {
+      customerName: 'Sonia Mansouri',
+      customerPhone: '98 765 432',
+      customerGovernorate: 'Tunis',
+      customerAddress: 'Lac 2, Tunis',
+    },
+    [{ productId: 'p1', quantity: 1 }],
+    sampleProducts,
+    0
+  );
+  const clientOrders = filterClientOrders([order], session);
+  assert.equal(clientOrders.length, 1);
+  assert.equal(clientOrders[0].customerName, 'Sonia Mansouri');
+});
+
+

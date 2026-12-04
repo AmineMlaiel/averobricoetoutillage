@@ -165,6 +165,173 @@ export function authenticateAdminAccount(
 }
 
 /* ============================================================================
+   CLIENT AUTHENTICATION (CONNEXION & CRÉATION DE COMPTE)
+   ============================================================================ */
+
+export interface ClientAccount {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  password: string;
+  createdAt: string;
+}
+
+export interface ClientSession {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  loggedInAt: string;
+}
+
+export const DEFAULT_CLIENT_ACCOUNTS: ClientAccount[] = [
+  {
+    id: 'cli-1',
+    fullName: 'Mohamed Amine Ben Salah',
+    phone: '22 458 910',
+    email: 'amine@avero.tn',
+    password: 'client2026',
+    createdAt: '2026-11-10T10:00:00.000Z',
+  },
+  {
+    id: 'cli-2',
+    fullName: 'Hichem Trabelsi',
+    phone: '55 812 300',
+    email: 'hichem.btp@gmail.com',
+    password: 'btp2026',
+    createdAt: '2026-11-15T14:30:00.000Z',
+  },
+];
+
+/**
+ * Normalizes a Tunisian phone string to digits (last 8 digits when prefixed with 216).
+ */
+export function normalizePhoneDigits(phone: string): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('216')) {
+    return digits.slice(3);
+  }
+  return digits;
+}
+
+/**
+ * Authenticates a client account by Email or Phone + Password.
+ */
+export function authenticateClientAccount(
+  identifier: string,
+  password: string,
+  accounts: ClientAccount[] = DEFAULT_CLIENT_ACCOUNTS
+): ClientSession | null {
+  const cleanId = (identifier || '').trim().toLowerCase();
+  const cleanPhone = normalizePhoneDigits(identifier || '');
+  const cleanPass = (password || '').trim();
+
+  if (!cleanId || !cleanPass) {
+    return null;
+  }
+
+  const matched = accounts.find((acc) => {
+    const emailMatch = acc.email.trim().toLowerCase() === cleanId;
+    const accDigits = normalizePhoneDigits(acc.phone);
+    const phoneMatch = cleanPhone.length >= 8 && accDigits === cleanPhone;
+    return (emailMatch || phoneMatch) && acc.password === cleanPass;
+  });
+
+  if (!matched) {
+    return null;
+  }
+
+  return {
+    id: matched.id,
+    fullName: matched.fullName,
+    phone: matched.phone,
+    email: matched.email,
+    loggedInAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Validates the "Créer un compte" registration form fields.
+ */
+export function validateClientRegistration(
+  input: {
+    fullName?: string;
+    phone?: string;
+    email?: string;
+    password?: string;
+  },
+  existingAccounts: ClientAccount[] = DEFAULT_CLIENT_ACCOUNTS
+): { valid: boolean; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+
+  const fullName = (input.fullName || '').trim();
+  if (fullName.length < 2) {
+    errors.fullName = 'Veuillez saisir votre nom complet (min. 2 caractères).';
+  }
+
+  const phoneDigits = normalizePhoneDigits(input.phone || '');
+  if (phoneDigits.length < 8) {
+    errors.phone = 'Veuillez saisir un numéro de téléphone valide (8 chiffres).';
+  }
+
+  const email = (input.email || '').trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    errors.email = 'Veuillez saisir une adresse email valide.';
+  } else {
+    const duplicate = existingAccounts.some(
+      (acc) =>
+        acc.email.trim().toLowerCase() === email ||
+        (phoneDigits.length >= 8 && normalizePhoneDigits(acc.phone) === phoneDigits)
+    );
+    if (duplicate) {
+      errors.email = 'Un compte existe déjà avec cet email ou ce numéro de téléphone.';
+    }
+  }
+
+  const password = (input.password || '').trim();
+  if (password.length < 6) {
+    errors.password = 'Le mot de passe doit contenir au moins 6 caractères.';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+/**
+ * Creates a new ClientAccount and active ClientSession from validated registration inputs.
+ */
+export function createClientAccountAndSession(input: {
+  fullName: string;
+  phone: string;
+  email: string;
+  password: string;
+}): { account: ClientAccount; session: ClientSession } {
+  const now = new Date().toISOString();
+  const account: ClientAccount = {
+    id: `cli-${Date.now()}`,
+    fullName: input.fullName.trim(),
+    phone: input.phone.trim(),
+    email: input.email.trim().toLowerCase(),
+    password: input.password.trim(),
+    createdAt: now,
+  };
+
+  const session: ClientSession = {
+    id: account.id,
+    fullName: account.fullName,
+    phone: account.phone,
+    email: account.email,
+    loggedInAt: now,
+  };
+
+  return { account, session };
+}
+
+/* ============================================================================
    CUSTOMER ORDERS & TUNISIAN GOVERNORATES
    ============================================================================ */
 
@@ -295,6 +462,27 @@ export function createCustomerOrder(
     subtotal,
     status: 'en_attente',
   };
+}
+
+/**
+ * Filters orders that belong to a signed-in client (matched by normalized phone number or full name).
+ */
+export function filterClientOrders(
+  orders: CustomerOrder[],
+  client: ClientSession | null
+): CustomerOrder[] {
+  if (!client) return [];
+  const clientDigits = normalizePhoneDigits(client.phone);
+  const clientName = client.fullName.trim().toLowerCase();
+
+  return orders.filter((ord) => {
+    const ordDigits = normalizePhoneDigits(ord.customerPhone);
+    if (clientDigits.length >= 8 && ordDigits === clientDigits) {
+      return true;
+    }
+    const ordName = ord.customerName.trim().toLowerCase();
+    return ordName.includes(clientName) || clientName.includes(ordName);
+  });
 }
 
 /**

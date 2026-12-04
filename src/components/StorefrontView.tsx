@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Search,
   ShoppingCart,
@@ -15,10 +15,14 @@ import {
   RotateCcw,
   Star,
   MessageCircle,
+  User,
+  Package,
+  LogOut,
 } from 'lucide-react';
 import {
   type Product,
   type ProductCategory,
+  type ClientSession,
   filterProducts,
   formatTND,
   AVERO_WHATSAPP_DISPLAY,
@@ -26,6 +30,7 @@ import {
   AVERO_WHATSAPP_BASE_URL,
   AVERO_WHATSAPP_FLOATING_URL,
 } from '../utils/catalogLogic';
+import { type ClientModalMode } from './ClientAuthModal';
 import { ProductCard } from './ProductCard';
 import { AVERO_LOGO_URL } from '../utils/productArtwork';
 
@@ -33,9 +38,12 @@ interface StorefrontViewProps {
   products: Product[];
   cartCount: number;
   wishlistIds: string[];
+  clientSession: ClientSession | null;
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product) => void;
   onOpenCart: () => void;
+  onOpenClientModal: (mode: ClientModalMode) => void;
+  onClientLogout: () => void;
   onSecretAdminTrigger: () => void;
 }
 
@@ -52,9 +60,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   products,
   cartCount,
   wishlistIds,
+  clientSession,
   onToggleWishlist,
   onAddToCart,
   onOpenCart,
+  onOpenClientModal,
+  onClientLogout,
   onSecretAdminTrigger,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -63,8 +74,24 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [onlyPromo, setOnlyPromo] = useState(false);
   const [onlyWishlist, setOnlyWishlist] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+  const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const logoClickTimestampsRef = useRef<number[]>([]);
+  const clientDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!clientDropdownOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        clientDropdownRef.current &&
+        !clientDropdownRef.current.contains(e.target as Node)
+      ) {
+        setClientDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [clientDropdownOpen]);
 
   const hasActiveFilter =
     searchQuery.trim().length > 0 ||
@@ -187,8 +214,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </button>
           </form>
 
-          {/* Right: Direct WhatsApp Contact Link + Shopping Cart & Wishlist Icons */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          {/* Right: Direct WhatsApp Contact Link + Client Sign In / Account Dropdown + Shopping Cart & Wishlist Icons */}
+          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
             <a
               href={AVERO_WHATSAPP_BASE_URL}
               target="_blank"
@@ -200,6 +227,98 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <MessageCircle className="w-4 h-4 text-[#16a34a] fill-[#16a34a]/15 shrink-0" />
               <span className="tabular-nums">{AVERO_WHATSAPP_DISPLAY}</span>
             </a>
+
+            {/* Client Sign In Button or Logged-in User Dropdown */}
+            {!clientSession ? (
+              <button
+                type="button"
+                data-testid="header-signin-btn"
+                onClick={() => onOpenClientModal('login')}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              >
+                <User className="w-4 h-4 shrink-0" />
+                <span>Se connecter</span>
+              </button>
+            ) : (
+              <div className="relative" ref={clientDropdownRef}>
+                <button
+                  type="button"
+                  data-testid="header-client-menu-btn"
+                  aria-expanded={clientDropdownOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setClientDropdownOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c4a6e] text-xs font-extrabold transition-colors cursor-pointer"
+                >
+                  <User className="w-4 h-4 text-[#0c4a6e] shrink-0" />
+                  <span className="max-w-[140px] truncate">
+                    {clientSession.fullName}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      clientDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {clientDropdownOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Menu compte client"
+                    className="absolute right-0 top-full mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50"
+                  >
+                    <div className="px-3.5 py-2 border-b border-slate-100">
+                      <p className="text-xs font-extrabold text-slate-900 truncate">
+                        {clientSession.fullName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {clientSession.email}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setClientDropdownOpen(false);
+                        onOpenClientModal('account');
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-[#0c4a6e] flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <User className="w-4 h-4 text-[#0c4a6e]" />
+                      <span>Mon compte</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setClientDropdownOpen(false);
+                        onOpenClientModal('orders');
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-[#0c4a6e] flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <Package className="w-4 h-4 text-[#0c4a6e]" />
+                      <span>Mes commandes</span>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-100" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setClientDropdownOpen(false);
+                        onClientLogout();
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Déconnexion</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="button"

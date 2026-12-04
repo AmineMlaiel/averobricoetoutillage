@@ -4,9 +4,12 @@ import {
   type Product,
   type CartItem,
   type AdminSession,
+  type ClientAccount,
+  type ClientSession,
   type CustomerOrder,
   type OrderFormInput,
   type OrderStatus,
+  DEFAULT_CLIENT_ACCOUNTS,
   calculateCartTotals,
   isSecretAdminHash,
   createCustomerOrder,
@@ -15,6 +18,7 @@ import { StorefrontView } from './components/StorefrontView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AdminLoginView } from './components/AdminLoginView';
 import { CartDrawer } from './components/CartDrawer';
+import { ClientAuthModal, type ClientModalMode } from './components/ClientAuthModal';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'avero_products_v1',
@@ -22,6 +26,8 @@ const STORAGE_KEYS = {
   WISHLIST: 'avero_wishlist_v1',
   ORDERS: 'avero_orders_v1',
   ADMIN_SESSION: 'avero_admin_session_v1',
+  CLIENT_ACCOUNTS: 'avero_client_accounts_v1',
+  CLIENT_SESSION: 'avero_client_session_v1',
 };
 
 export default function App() {
@@ -105,8 +111,89 @@ export default function App() {
 
   const [cartOpen, setCartOpen] = useState(false);
 
+  const [clientAccounts, setClientAccounts] = useState<ClientAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.CLIENT_ACCOUNTS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Fallback to default client accounts
+    }
+    return DEFAULT_CLIENT_ACCOUNTS;
+  });
+
+  const [clientSession, setClientSession] = useState<ClientSession | null>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.CLIENT_SESSION);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.id && parsed.fullName && parsed.email) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [clientModalMode, setClientModalMode] = useState<ClientModalMode>('login');
+
+  const openClientModal = useCallback((mode: ClientModalMode) => {
+    setClientModalMode(mode);
+    setClientModalOpen(true);
+  }, []);
+
+  const handleClientLoginSuccess = useCallback((session: ClientSession) => {
+    setClientSession(session);
+    try {
+      localStorage.setItem(STORAGE_KEYS.CLIENT_SESSION, JSON.stringify(session));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleClientRegisterSuccess = useCallback(
+    (account: ClientAccount, session: ClientSession) => {
+      setClientAccounts((prev) => {
+        const updated = [account, ...prev];
+        try {
+          localStorage.setItem(
+            STORAGE_KEYS.CLIENT_ACCOUNTS,
+            JSON.stringify(updated)
+          );
+        } catch {
+          // ignore
+        }
+        return updated;
+      });
+      setClientSession(session);
+      try {
+        localStorage.setItem(STORAGE_KEYS.CLIENT_SESSION, JSON.stringify(session));
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
+  const handleClientLogout = useCallback(() => {
+    setClientSession(null);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.CLIENT_SESSION);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const openAdminPortal = useCallback(() => {
     setCartOpen(false);
+    setClientModalOpen(false);
     setActiveView('admin');
     if (typeof window !== 'undefined' && !isSecretAdminHash(window.location.hash)) {
       window.history.replaceState(null, '', '#admin');
@@ -192,6 +279,18 @@ export default function App() {
       // ignore
     }
   }, [wishlistIds]);
+
+  // Sync client accounts to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.CLIENT_ACCOUNTS,
+        JSON.stringify(clientAccounts)
+      );
+    } catch {
+      // ignore
+    }
+  }, [clientAccounts]);
 
   const { totalCount: cartCount } = calculateCartTotals(cart, products);
 
@@ -306,9 +405,12 @@ export default function App() {
           products={products}
           cartCount={cartCount}
           wishlistIds={wishlistIds}
+          clientSession={clientSession}
           onToggleWishlist={handleToggleWishlist}
           onAddToCart={handleAddToCart}
           onOpenCart={() => setCartOpen(true)}
+          onOpenClientModal={openClientModal}
+          onClientLogout={handleClientLogout}
           onSecretAdminTrigger={openAdminPortal}
         />
       ) : !adminSession ? (
@@ -330,6 +432,21 @@ export default function App() {
           onLogout={handleAdminLogout}
         />
       )}
+
+      {/* =====================================================================
+          CLIENT AUTHENTICATION & ACCOUNT MODAL (CONNEXION / INSCRIPTION / COMPTE)
+         ===================================================================== */}
+      <ClientAuthModal
+        isOpen={clientModalOpen}
+        initialMode={clientModalMode}
+        onClose={() => setClientModalOpen(false)}
+        clientSession={clientSession}
+        clientAccounts={clientAccounts}
+        orders={orders}
+        onLoginSuccess={handleClientLoginSuccess}
+        onRegisterSuccess={handleClientRegisterSuccess}
+        onLogout={handleClientLogout}
+      />
 
       {/* =====================================================================
           SLIDE-OVER CART DRAWER WITH QUICK ORDER CHECKOUT FORM
