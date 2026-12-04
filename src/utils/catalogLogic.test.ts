@@ -15,6 +15,8 @@ import {
   filterClientOrders,
   validateOrderInput,
   createCustomerOrder,
+  createDirectCodOrder,
+  TUNISIAN_GOVERNORATES,
   buildWhatsAppOrderUrl,
   AVERO_WHATSAPP_DISPLAY,
   AVERO_WHATSAPP_BASE_URL,
@@ -320,5 +322,47 @@ test('validateClientRegistration and createClientAccountAndSession validate and 
   assert.equal(clientOrders.length, 1);
   assert.equal(clientOrders[0].customerName, 'Sonia Mansouri');
 });
+
+test('createDirectCodOrder builds single-product COD order and validates 8-digit Tunisian phone + 24 governorates', () => {
+  assert.equal(TUNISIAN_GOVERNORATES.length, 24);
+
+  const tooLongPhone = validateOrderInput({
+    customerName: 'Nabil Khelifi',
+    customerPhone: '123456789',
+    customerGovernorate: 'Sfax',
+    customerAddress: 'Route de Tunis Km 4, Sfax',
+  });
+  assert.equal(tooLongPhone.valid, false);
+  assert.ok(tooLongPhone.errors.customerPhone);
+
+  const validWithPrefix = validateOrderInput({
+    customerName: 'Nabil Khelifi',
+    customerPhone: '+216 25 444 999',
+    customerGovernorate: 'Sfax',
+    customerAddress: 'Route de Tunis Km 4, Sfax',
+  });
+  assert.equal(validWithPrefix.valid, true);
+
+  const codOrder = createDirectCodOrder(
+    {
+      customerName: 'Nabil Khelifi',
+      customerPhone: '25 444 999',
+      customerGovernorate: 'Sfax',
+      customerAddress: 'Route de Tunis Km 4, Sfax',
+    },
+    sampleProducts[1],
+    3,
+    4
+  );
+
+  assert.equal(codOrder.orderNumber, 'CMD-2026-1045');
+  assert.equal(codOrder.paymentMethod, 'COD');
+  assert.equal(codOrder.status, 'en_attente');
+  assert.equal(codOrder.totalCount, 3);
+  assert.equal(codOrder.subtotal, 492);
+  assert.equal(codOrder.items.length, 1);
+  assert.equal(codOrder.items[0].sku, 'ART04501');
+});
+
 
 

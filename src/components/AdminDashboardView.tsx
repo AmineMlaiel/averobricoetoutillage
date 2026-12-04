@@ -1332,6 +1332,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             >
                               {statusMeta.label}
                             </span>
+                            <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              Paiement : {order.paymentMethod || 'COD'}
+                            </span>
                             <span className="text-xs text-slate-400">
                               Reçue le {formattedDate}
                             </span>

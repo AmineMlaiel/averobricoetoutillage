@@ -13,12 +13,19 @@ import {
   calculateCartTotals,
   isSecretAdminHash,
   createCustomerOrder,
+  createDirectCodOrder,
 } from './utils/catalogLogic';
 import { StorefrontView } from './components/StorefrontView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AdminLoginView } from './components/AdminLoginView';
 import { CartDrawer } from './components/CartDrawer';
 import { ClientAuthModal, type ClientModalMode } from './components/ClientAuthModal';
+import { QuickOrderModal } from './components/QuickOrderModal';
+import {
+  ToastContainer,
+  type ToastItem,
+  type ToastVariant,
+} from './components/ToastContainer';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'avero_products_v1',
@@ -143,20 +150,41 @@ export default function App() {
 
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [clientModalMode, setClientModalMode] = useState<ClientModalMode>('login');
+  const [quickOrderProduct, setQuickOrderProduct] = useState<Product | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const showToast = useCallback(
+    (title: string, description?: string, variant: ToastVariant = 'success') => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, title, description, variant }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 3400);
+    },
+    []
+  );
 
   const openClientModal = useCallback((mode: ClientModalMode) => {
     setClientModalMode(mode);
     setClientModalOpen(true);
   }, []);
 
-  const handleClientLoginSuccess = useCallback((session: ClientSession) => {
-    setClientSession(session);
-    try {
-      localStorage.setItem(STORAGE_KEYS.CLIENT_SESSION, JSON.stringify(session));
-    } catch {
-      // ignore
-    }
-  }, []);
+  const handleClientLoginSuccess = useCallback(
+    (session: ClientSession) => {
+      setClientSession(session);
+      try {
+        localStorage.setItem(STORAGE_KEYS.CLIENT_SESSION, JSON.stringify(session));
+      } catch {
+        // ignore
+      }
+      showToast('Connexion réussie', `Bienvenue, ${session.fullName}`, 'success');
+    },
+    [showToast]
+  );
 
   const handleClientRegisterSuccess = useCallback(
     (account: ClientAccount, session: ClientSession) => {
@@ -178,8 +206,9 @@ export default function App() {
       } catch {
         // ignore
       }
+      showToast('Compte créé avec succès', `Bienvenue chez AVERO, ${session.fullName}`, 'success');
     },
-    []
+    [showToast]
   );
 
   const handleClientLogout = useCallback(() => {
@@ -189,11 +218,13 @@ export default function App() {
     } catch {
       // ignore
     }
-  }, []);
+    showToast('Déconnexion effectuée', 'À bientôt sur AVERO Brico & Outillage.', 'info');
+  }, [showToast]);
 
   const openAdminPortal = useCallback(() => {
     setCartOpen(false);
     setClientModalOpen(false);
+    setQuickOrderProduct(null);
     setActiveView('admin');
     if (typeof window !== 'undefined' && !isSecretAdminHash(window.location.hash)) {
       window.history.replaceState(null, '', '#admin');
@@ -307,6 +338,7 @@ export default function App() {
       }
       return [...prev, { productId: product.id, quantity: 1 }];
     });
+    showToast('Produit ajouté au panier', product.name, 'success');
   };
 
   const handleUpdateCartQuantity = (productId: string, delta: number) => {
@@ -323,10 +355,12 @@ export default function App() {
 
   const handleRemoveCartItem = (productId: string) => {
     setCart((prev) => prev.filter((item) => item.productId !== productId));
+    showToast('Article retiré du panier', undefined, 'info');
   };
 
   const handleClearCart = () => {
     setCart([]);
+    showToast('Panier vidé', undefined, 'info');
   };
 
   // Order placement handler from CartDrawer Quick Checkout Form
@@ -334,15 +368,43 @@ export default function App() {
     const newOrder = createCustomerOrder(orderInput, cart, products, orders.length);
     setOrders((prev) => [newOrder, ...prev]);
     setCart([]);
+    showToast(
+      'Commande confirmée',
+      `Référence ${newOrder.orderNumber} enregistrée avec succès.`,
+      'success'
+    );
+    return newOrder;
+  };
+
+  // Direct COD order placement handler from Buy Now (QuickOrderModal)
+  const handleConfirmCodOrder = (
+    orderInput: OrderFormInput,
+    product: Product,
+    quantity: number
+  ): CustomerOrder => {
+    const newOrder = createDirectCodOrder(orderInput, product, quantity, orders.length);
+    setOrders((prev) => [newOrder, ...prev]);
+    showToast(
+      'Commande confirmée',
+      `Commande COD ${newOrder.orderNumber} (${product.name}) enregistrée.`,
+      'success'
+    );
     return newOrder;
   };
 
   // Wishlist handler
   const handleToggleWishlist = (productId: string) => {
+    const product = products.find((p) => p.id === productId);
+    const alreadyWishlisted = wishlistIds.includes(productId);
     setWishlistIds((prev) =>
       prev.includes(productId)
         ? prev.filter((id) => id !== productId)
         : [...prev, productId]
+    );
+    showToast(
+      alreadyWishlisted ? 'Retiré des favoris' : 'Ajouté aux favoris',
+      product?.name,
+      alreadyWishlisted ? 'info' : 'success'
     );
   };
 
@@ -408,6 +470,7 @@ export default function App() {
           clientSession={clientSession}
           onToggleWishlist={handleToggleWishlist}
           onAddToCart={handleAddToCart}
+          onBuyNow={setQuickOrderProduct}
           onOpenCart={() => setCartOpen(true)}
           onOpenClientModal={openClientModal}
           onClientLogout={handleClientLogout}
@@ -461,6 +524,20 @@ export default function App() {
         onClearCart={handleClearCart}
         onPlaceOrder={handlePlaceOrder}
       />
+      {/* =====================================================================
+          BUY NOW (COD) QUICK ORDER POPUP MODAL
+         ===================================================================== */}
+      <QuickOrderModal
+        product={quickOrderProduct}
+        clientSession={clientSession}
+        onClose={() => setQuickOrderProduct(null)}
+        onConfirmCodOrder={handleConfirmCodOrder}
+      />
+
+      {/* =====================================================================
+          SMOOTH TOAST NOTIFICATIONS
+         ===================================================================== */}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -386,6 +386,7 @@ export interface CustomerOrder {
   items: OrderLineItem[];
   totalCount: number;
   subtotal: number;
+  paymentMethod?: 'COD' | string;
   status: OrderStatus;
 }
 
@@ -397,7 +398,7 @@ export interface OrderFormInput {
 }
 
 /**
- * Validates the Quick Order Checkout Form inside CartDrawer.
+ * Validates the Quick Order Checkout Form inside CartDrawer and Buy Now (COD) Modal.
  */
 export function validateOrderInput(input: Partial<OrderFormInput>): {
   valid: boolean;
@@ -406,12 +407,12 @@ export function validateOrderInput(input: Partial<OrderFormInput>): {
   const errors: Record<string, string> = {};
 
   if (!input.customerName || input.customerName.trim().length < 2) {
-    errors.customerName = 'Veuillez saisir votre nom complet.';
+    errors.customerName = 'Veuillez saisir votre nom et prénom.';
   }
 
-  const digitsOnly = (input.customerPhone || '').replace(/\D/g, '');
-  if (digitsOnly.length < 8) {
-    errors.customerPhone = 'Veuillez saisir un numéro de téléphone valide (8 chiffres).';
+  const normalizedPhone = normalizePhoneDigits(input.customerPhone || '');
+  if (normalizedPhone.length !== 8) {
+    errors.customerPhone = 'Veuillez saisir un numéro tunisien valide (exactement 8 chiffres).';
   }
 
   if (!input.customerGovernorate || input.customerGovernorate.trim().length === 0) {
@@ -419,7 +420,7 @@ export function validateOrderInput(input: Partial<OrderFormInput>): {
   }
 
   if (!input.customerAddress || input.customerAddress.trim().length < 4) {
-    errors.customerAddress = 'Veuillez préciser votre adresse de livraison.';
+    errors.customerAddress = 'Veuillez préciser votre adresse complète / ville.';
   }
 
   return {
@@ -441,7 +442,7 @@ export function createCustomerOrder(
   const seq = String(1040 + existingOrderCount + 1);
 
   return {
-    id: `ord-${Date.now()}`,
+    id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     orderNumber: `CMD-2026-${seq}`,
     createdAt: new Date().toISOString(),
     customerName: input.customerName.trim(),
@@ -460,6 +461,47 @@ export function createCustomerOrder(
     })),
     totalCount,
     subtotal,
+    paymentMethod: 'COD',
+    status: 'en_attente',
+  };
+}
+
+/**
+ * Builds a complete direct COD CustomerOrder from a single product + quantity (Buy Now modal).
+ */
+export function createDirectCodOrder(
+  input: OrderFormInput,
+  product: Product,
+  quantity: number,
+  existingOrderCount = 0
+): CustomerOrder {
+  const safeQty = Number.isFinite(quantity) && quantity >= 1 ? Math.floor(quantity) : 1;
+  const lineTotal = product.price * safeQty;
+  const seq = String(1040 + existingOrderCount + 1);
+
+  return {
+    id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    orderNumber: `CMD-2026-${seq}`,
+    createdAt: new Date().toISOString(),
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone.trim(),
+    customerGovernorate: input.customerGovernorate.trim(),
+    customerAddress: input.customerAddress.trim(),
+    items: [
+      {
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        brand: product.brand,
+        price: product.price,
+        quantity: safeQty,
+        lineTotal,
+        image: product.image,
+      },
+    ],
+    totalCount: safeQty,
+    subtotal: lineTotal,
+    paymentMethod: 'COD',
     status: 'en_attente',
   };
 }

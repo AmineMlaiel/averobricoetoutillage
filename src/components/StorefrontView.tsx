@@ -18,6 +18,9 @@ import {
   User,
   Package,
   LogOut,
+  SearchX,
+  ChevronRight,
+  Tag,
 } from 'lucide-react';
 import {
   type Product,
@@ -41,6 +44,7 @@ interface StorefrontViewProps {
   clientSession: ClientSession | null;
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product) => void;
+  onBuyNow: (product: Product) => void;
   onOpenCart: () => void;
   onOpenClientModal: (mode: ClientModalMode) => void;
   onClientLogout: () => void;
@@ -63,6 +67,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   clientSession,
   onToggleWishlist,
   onAddToCart,
+  onBuyNow,
   onOpenCart,
   onOpenClientModal,
   onClientLogout,
@@ -74,6 +79,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [onlyPromo, setOnlyPromo] = useState(false);
   const [onlyWishlist, setOnlyWishlist] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const logoClickTimestampsRef = useRef<number[]>([]);
@@ -107,6 +113,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setOnlyPromo(false);
     setOnlyWishlist(false);
     setCategoryMenuOpen(false);
+    setMobileMenuOpen(false);
   };
 
   const handleLogoClick = () => {
@@ -126,6 +133,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setOnlyPromo(false);
     setSelectedCategory(null);
     setSelectedBrand((prev) => (prev === brand ? null : brand));
+    setMobileMenuOpen(false);
   };
 
   const handleSelectCategory = (category: string | null) => {
@@ -134,6 +142,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setSelectedBrand(null);
     setSelectedCategory(category);
     setCategoryMenuOpen(false);
+    setMobileMenuOpen(false);
   };
 
   const filteredProducts = filterProducts(products, {
@@ -152,54 +161,70 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       {/* =====================================================================
-          1. TOP HEADER (Logo Left, Wide Search Bar Center, Cart & Wishlist Right)
+          1. STICKY MAIN HEADER (Mobile Hamburger + Logo, Search Bar, Client & Cart)
          ===================================================================== */}
-      <header className="bg-white py-5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-[1180px] mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Left: Logo AVERO — Brico & Outillage (5 rapid clicks opens secret Admin login) */}
-          <button
-            type="button"
-            data-testid="avero-logo-btn"
-            onClick={handleLogoClick}
-            className="flex items-center gap-2.5 group focus:outline-none shrink-0 cursor-pointer select-none"
-            aria-label="AVERO Brico & Outillage Accueil"
-          >
-            <img
-              src={AVERO_LOGO_URL}
-              alt="AVERO Brico & Outillage"
-              className="h-12 w-auto object-contain rounded"
-            />
-            <div className="flex flex-col items-start text-left">
-              <span className="text-xl font-black tracking-[0.14em] text-[#0c4a6e] leading-none">
-                AVERO
-              </span>
-              <span className="text-[11px] font-bold tracking-wide text-[#ea580c] leading-tight mt-0.5">
-                Brico &amp; Outillage
-              </span>
-            </div>
-          </button>
+      <header
+        data-testid="main-sticky-header"
+        className="sticky top-0 z-40 backdrop-blur-md bg-white/95 shadow-sm border-b border-slate-200/80 py-2.5 md:py-3.5 px-4 sm:px-6 lg:px-8 transition-shadow"
+      >
+        <div className="max-w-[1180px] mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5 md:gap-4">
+          {/* Left: Mobile Hamburger Menu Button + Brand Logo */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Ouvrir le menu des catégories"
+              aria-expanded={mobileMenuOpen}
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="avero-logo-btn"
+              onClick={handleLogoClick}
+              className="flex items-center gap-2 sm:gap-2.5 group focus:outline-none shrink-0 cursor-pointer select-none"
+              aria-label="AVERO Brico & Outillage Accueil"
+            >
+              <img
+                src={AVERO_LOGO_URL}
+                alt="AVERO Brico & Outillage"
+                className="h-9 sm:h-11 w-auto object-contain rounded"
+              />
+              <div className="flex flex-col items-start text-left">
+                <span className="text-lg sm:text-xl font-black tracking-[0.14em] text-[#0c4a6e] leading-none">
+                  AVERO
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-bold tracking-wide text-[#ea580c] leading-tight mt-0.5">
+                  Brico &amp; Outillage
+                </span>
+              </div>
+            </button>
+          </div>
 
           {/* Center: Wide bordered search bar ("Je fais des courses pour...") + RECHERCHE button */}
           <form
             onSubmit={(e) => e.preventDefault()}
-            className="w-full max-w-[600px] flex items-stretch"
+            className="order-last md:order-none w-full md:flex-1 md:max-w-[540px] flex items-stretch"
             role="search"
           >
             <div className="relative flex-1">
               <input
-                type="search"
+                type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Je fais des courses pour..."
+                placeholder="Rechercher un outil, marque, référence..."
                 aria-label="Rechercher un produit"
-                className="w-full h-10 px-4 text-xs sm:text-sm text-slate-800 bg-white border border-slate-300 rounded-l focus:outline-none focus:border-[#0c4a6e]"
+                className="w-full h-9 md:h-10 pl-3.5 pr-9 text-xs sm:text-sm text-slate-800 bg-slate-50/80 focus:bg-white border border-slate-300 rounded-l-lg focus:outline-none focus:border-[#0c4a6e] transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Effacer la recherche"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -207,22 +232,23 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
             <button
               type="submit"
-              className="h-10 px-4 sm:px-5 bg-[#0c4a6e] hover:bg-[#08334e] text-white text-[11px] font-bold uppercase tracking-wider rounded-r flex items-center gap-2 transition-colors shrink-0 cursor-pointer"
+              aria-label="Lancer la recherche"
+              className="h-9 md:h-10 px-3.5 sm:px-4 bg-[#0c4a6e] hover:bg-[#08334e] text-white text-[11px] font-bold uppercase tracking-wider rounded-r-lg flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <span>RECHERCHE</span>
+              <span className="hidden sm:inline">RECHERCHE</span>
               <Search className="w-3.5 h-3.5" />
             </button>
           </form>
 
           {/* Right: Direct WhatsApp Contact Link + Client Sign In / Account Dropdown + Shopping Cart & Wishlist Icons */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <a
               href={AVERO_WHATSAPP_BASE_URL}
               target="_blank"
               rel="noopener noreferrer"
               data-testid="header-whatsapp-link"
               aria-label={`Contacter AVERO sur WhatsApp au ${AVERO_WHATSAPP_DISPLAY}`}
-              className="hidden lg:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors"
+              className="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-[#16a34a] fill-[#16a34a]/15 shrink-0" />
               <span className="tabular-nums">{AVERO_WHATSAPP_DISPLAY}</span>
@@ -234,10 +260,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 type="button"
                 data-testid="header-signin-btn"
                 onClick={() => onOpenClientModal('login')}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+                aria-label="Se connecter"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
               >
                 <User className="w-4 h-4 shrink-0" />
-                <span>Se connecter</span>
+                <span className="hidden sm:inline">Se connecter</span>
               </button>
             ) : (
               <div className="relative" ref={clientDropdownRef}>
@@ -247,14 +274,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   aria-expanded={clientDropdownOpen}
                   aria-haspopup="menu"
                   onClick={() => setClientDropdownOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c4a6e] text-xs font-extrabold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0c4a6e] text-xs font-extrabold transition-colors cursor-pointer"
                 >
                   <User className="w-4 h-4 text-[#0c4a6e] shrink-0" />
-                  <span className="max-w-[140px] truncate">
+                  <span className="max-w-[90px] sm:max-w-[130px] truncate">
                     {clientSession.fullName}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${
+                    className={`w-3.5 h-3.5 transition-transform shrink-0 ${
                       clientDropdownOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -324,7 +351,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               type="button"
               onClick={onOpenCart}
               aria-label={`Ouvrir le panier (${cartCount} articles)`}
-              className="relative p-2 text-slate-700 hover:text-[#0c4a6e] transition-colors cursor-pointer"
+              className="relative p-2 rounded-lg text-slate-700 hover:text-[#0c4a6e] hover:bg-slate-100/80 transition-colors cursor-pointer"
             >
               <ShoppingCart className="w-5 h-5" />
               <span
@@ -344,8 +371,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 setOnlyPromo(false);
               }}
               aria-label={`Voir les favoris (${wishlistIds.length} produits)`}
-              className={`relative p-2 transition-colors cursor-pointer ${
-                onlyWishlist ? 'text-red-600' : 'text-slate-700 hover:text-red-600'
+              className={`relative p-2 rounded-lg transition-colors cursor-pointer ${
+                onlyWishlist
+                  ? 'text-red-600 bg-red-50'
+                  : 'text-slate-700 hover:text-red-600 hover:bg-slate-100/80'
               }`}
             >
               <Heart className={`w-5 h-5 ${onlyWishlist ? 'fill-current' : ''}`} />
@@ -360,11 +389,162 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       </header>
 
       {/* =====================================================================
-          2. NAVIGATION BAR (PARCOURIR LES CATÉGORIES + Brand Filter Links)
+          MOBILE SLIDE-OVER CATEGORIES & NAVIGATION DRAWER
+         ===================================================================== */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 md:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu des catégories AVERO"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-[84vw] max-w-xs bg-white h-full shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-4 py-4 bg-[#0c4a6e] text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={AVERO_LOGO_URL}
+                  alt="AVERO"
+                  className="h-9 w-9 rounded-lg bg-white p-1 object-contain"
+                />
+                <div>
+                  <p className="text-sm font-black tracking-wider leading-none">AVERO</p>
+                  <p className="text-[11px] text-sky-200 font-medium mt-0.5">
+                    Catégories &amp; Marques
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Fermer le menu"
+                className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-5">
+              {/* Categories List */}
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2 px-2">
+                  Catégories
+                </p>
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCategory(null)}
+                    className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+                      selectedCategory === null && !onlyPromo && !selectedBrand
+                        ? 'bg-sky-50 text-[#0c4a6e]'
+                        : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>Toutes les catégories</span>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      {products.length}
+                    </span>
+                  </button>
+                  {CATEGORIES.map((cat) => {
+                    const count = products.filter((p) => p.category === cat).length;
+                    const active = selectedCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => handleSelectCategory(cat)}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-sky-50 text-[#0c4a6e]'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{cat}</span>
+                        </span>
+                        <span className="text-[11px] text-slate-400 tabular-nums">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Promotions Shortcut */}
+              <div className="border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBrand(null);
+                    setSelectedCategory(null);
+                    setOnlyWishlist(false);
+                    setOnlyPromo(true);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#dc2626] text-xs font-extrabold flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Tag className="w-4 h-4" />
+                    <span>Voir les produits en promo</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Brands Grid */}
+              <div className="border-t border-slate-100 pt-4">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5 px-2">
+                  Marques Officielles
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {BRAND_LINKS.map((brand) => {
+                    const isActive = selectedBrand === brand;
+                    return (
+                      <button
+                        key={brand}
+                        type="button"
+                        onClick={() => handleSelectBrand(brand)}
+                        className={`px-3 py-2 rounded-lg text-xs font-extrabold tracking-wide border transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0c4a6e] text-white border-[#0c4a6e]'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0c4a6e] hover:text-[#0c4a6e]'
+                        }`}
+                      >
+                        {brand}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Drawer Footer: WhatsApp Contact */}
+            <div className="p-4 border-t border-slate-200 bg-slate-50 shrink-0">
+              <a
+                href={AVERO_WHATSAPP_BASE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span className="tabular-nums">WhatsApp {AVERO_WHATSAPP_DISPLAY}</span>
+              </a>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* =====================================================================
+          2. DESKTOP NAVIGATION BAR (PARCOURIR LES CATÉGORIES + Brand Filter Links)
          ===================================================================== */}
       <nav
         aria-label="Navigation principale"
-        className="border-y border-slate-200 bg-white sticky top-0 z-30 shadow-2xs"
+        className="hidden md:block border-b border-slate-200 bg-white"
       >
         <div className="max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2">
           {/* Left: Dark Blue Button PARCOURIR LES CATÉGORIES */}
@@ -703,23 +883,49 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
 
             {filteredProducts.length === 0 ? (
-              <div className="text-center py-10">
-                <p className="text-sm font-bold text-slate-700 mb-1">
-                  Aucun produit ne correspond à votre recherche.
+              <div
+                data-testid="empty-search-state"
+                className="text-center py-12 px-4 bg-white rounded-xl border border-dashed border-slate-300"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3.5">
+                  <SearchX className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900 mb-1">
+                  Aucun produit trouvé
+                </h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto mb-5 leading-relaxed">
+                  {searchQuery
+                    ? `Aucun article ne correspond à « ${searchQuery} ». Vérifiez l'orthographe ou explorez nos catégories.`
+                    : 'Aucun article ne correspond aux filtres sélectionnés pour le moment.'}
                 </p>
-                <p className="text-xs text-slate-500 mb-4">
-                  Essayez un autre mot-clé ou réinitialisez les filtres.
-                </p>
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="px-4 py-2 bg-[#0c4a6e] text-white text-xs font-bold rounded-lg"
-                >
-                  Réinitialiser les filtres
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="reset-search-btn"
+                    onClick={clearAllFilters}
+                    className="px-4 py-2.5 bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-bold rounded-lg inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Réinitialiser la recherche</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCategory('Plomberie & Sanitaire')}
+                    className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                  >
+                    Plomberie &amp; Sanitaire
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCategory('Outillage')}
+                    className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                  >
+                    Outillage
+                  </button>
+                </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                 {filteredProducts.map((product) => (
                   <ProductCard
                     key={product.id}
@@ -727,6 +933,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     isWishlisted={wishlistIds.includes(product.id)}
                     onToggleWishlist={onToggleWishlist}
                     onAddToCart={onAddToCart}
+                    onBuyNow={onBuyNow}
                     onQuickView={setQuickViewProduct}
                   />
                 ))}
@@ -750,7 +957,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           <div
             data-testid="grid-selection"
-            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
+            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4"
           >
             {selectionProducts.map((product) => (
               <ProductCard
@@ -759,6 +966,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 isWishlisted={wishlistIds.includes(product.id)}
                 onToggleWishlist={onToggleWishlist}
                 onAddToCart={onAddToCart}
+                onBuyNow={onBuyNow}
                 onQuickView={setQuickViewProduct}
               />
             ))}
@@ -784,7 +992,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           <div
             data-testid="grid-offre-semaine"
-            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
+            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4"
           >
             {offreSemaineProducts.map((product) => (
               <ProductCard
@@ -793,6 +1001,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 isWishlisted={wishlistIds.includes(product.id)}
                 onToggleWishlist={onToggleWishlist}
                 onAddToCart={onAddToCart}
+                onBuyNow={onBuyNow}
                 onQuickView={setQuickViewProduct}
               />
             ))}
@@ -948,7 +1157,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           <div
             data-testid="grid-nouveautes"
-            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
+            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4"
           >
             {nouveautesProducts.map((product) => (
               <ProductCard
@@ -957,6 +1166,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 isWishlisted={wishlistIds.includes(product.id)}
                 onToggleWishlist={onToggleWishlist}
                 onAddToCart={onAddToCart}
+                onBuyNow={onBuyNow}
                 onQuickView={setQuickViewProduct}
               />
             ))}
@@ -1028,6 +1238,17 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </div>
 
               <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = quickViewProduct;
+                    setQuickViewProduct(null);
+                    onBuyNow(target);
+                  }}
+                  className="w-full py-2.5 px-4 bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-extrabold uppercase tracking-wider rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                >
+                  <span>Acheter maintenant (COD)</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
