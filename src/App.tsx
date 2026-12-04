@@ -3,13 +3,24 @@ import { INITIAL_PRODUCTS, INITIAL_ORDERS } from './data/initialProducts';
 import {
   type Product,
   type CartItem,
+  type AdminAccount,
+  type AdminRole,
   type AdminSession,
   type ClientAccount,
   type ClientSession,
   type CustomerOrder,
   type OrderFormInput,
   type OrderStatus,
+  type CatalogCategoryItem,
+  type CatalogBrandItem,
+  type ShipmentRecord,
+  type ShipmentStatus,
+  DEFAULT_ADMIN_ACCOUNTS,
   DEFAULT_CLIENT_ACCOUNTS,
+  DEFAULT_CATEGORIES,
+  DEFAULT_BRANDS,
+  DEFAULT_SHIPMENTS,
+  getRoleLabelForRole,
   calculateCartTotals,
   isSecretAdminHash,
   createCustomerOrder,
@@ -32,6 +43,10 @@ const STORAGE_KEYS = {
   CART: 'avero_cart_v1',
   WISHLIST: 'avero_wishlist_v1',
   ORDERS: 'avero_orders_v1',
+  CATEGORIES: 'avero_categories_v1',
+  BRANDS: 'avero_brands_v1',
+  SHIPMENTS: 'avero_shipments_v1',
+  STAFF_ACCOUNTS: 'avero_staff_accounts_v1',
   ADMIN_SESSION: 'avero_admin_session_v1',
   CLIENT_ACCOUNTS: 'avero_client_accounts_v1',
   CLIENT_SESSION: 'avero_client_session_v1',
@@ -65,7 +80,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
@@ -88,6 +103,66 @@ export default function App() {
       // Fallback to initial orders
     }
     return INITIAL_ORDERS;
+  });
+
+  const [categories, setCategories] = useState<CatalogCategoryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_CATEGORIES;
+  });
+
+  const [brands, setBrands] = useState<CatalogBrandItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.BRANDS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_BRANDS;
+  });
+
+  const [shipments, setShipments] = useState<ShipmentRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.SHIPMENTS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_SHIPMENTS;
+  });
+
+  const [staffAccounts, setStaffAccounts] = useState<AdminAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.STAFF_ACCOUNTS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_ADMIN_ACCOUNTS;
   });
 
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -123,7 +198,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEYS.CLIENT_ACCOUNTS);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
@@ -323,6 +398,39 @@ export default function App() {
     }
   }, [clientAccounts]);
 
+  // Sync categories, brands, shipments, and staff accounts to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
+    } catch {
+      // ignore
+    }
+  }, [categories]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.BRANDS, JSON.stringify(brands));
+    } catch {
+      // ignore
+    }
+  }, [brands]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SHIPMENTS, JSON.stringify(shipments));
+    } catch {
+      // ignore
+    }
+  }, [shipments]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.STAFF_ACCOUNTS, JSON.stringify(staffAccounts));
+    } catch {
+      // ignore
+    }
+  }, [staffAccounts]);
+
   const { totalCount: cartCount } = calculateCartTotals(cart, products);
 
   // Cart handlers
@@ -408,7 +516,7 @@ export default function App() {
     );
   };
 
-  // Admin CRUD handlers
+  // Dashboard CRUD handlers (Admin, Magazin, Expéditeur)
   const handleSaveProduct = (product: Product, isEdit: boolean) => {
     if (isEdit) {
       setProducts((prev) =>
@@ -420,7 +528,69 @@ export default function App() {
   };
 
   const handleDeleteProduct = (productId: string) => {
+    const target = products.find((p) => p.id === productId);
     setProducts((prev) => prev.filter((item) => item.id !== productId));
+    setCart((prev) => prev.filter((item) => item.productId !== productId));
+    setWishlistIds((prev) => prev.filter((id) => id !== productId));
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Produit "${target.name}" retiré du catalogue.` : undefined,
+      'success'
+    );
+  };
+
+  const handleSaveCategory = (category: CatalogCategoryItem, isEdit: boolean) => {
+    if (isEdit) {
+      const existing = categories.find((c) => c.id === category.id);
+      setCategories((prev) =>
+        prev.map((item) => (item.id === category.id ? category : item))
+      );
+      if (existing && existing.name !== category.name) {
+        setProducts((prev) =>
+          prev.map((prod) =>
+            prod.category === existing.name ? { ...prod, category: category.name } : prod
+          )
+        );
+      }
+    } else {
+      setCategories((prev) => [category, ...prev]);
+    }
+  };
+
+  const handleDeleteCategory = (categoryId: string) => {
+    const target = categories.find((c) => c.id === categoryId);
+    setCategories((prev) => prev.filter((item) => item.id !== categoryId));
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Catégorie "${target.name}" supprimée.` : undefined,
+      'success'
+    );
+  };
+
+  const handleSaveBrand = (brand: CatalogBrandItem, isEdit: boolean) => {
+    if (isEdit) {
+      const existing = brands.find((b) => b.id === brand.id);
+      setBrands((prev) => prev.map((item) => (item.id === brand.id ? brand : item)));
+      if (existing && existing.name !== brand.name) {
+        setProducts((prev) =>
+          prev.map((prod) =>
+            prod.brand === existing.name ? { ...prod, brand: brand.name } : prod
+          )
+        );
+      }
+    } else {
+      setBrands((prev) => [brand, ...prev]);
+    }
+  };
+
+  const handleDeleteBrand = (brandId: string) => {
+    const target = brands.find((b) => b.id === brandId);
+    setBrands((prev) => prev.filter((item) => item.id !== brandId));
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Marque "${target.name}" supprimée.` : undefined,
+      'success'
+    );
   };
 
   const handleUpdateOrderStatus = (orderId: string, status: OrderStatus) => {
@@ -430,22 +600,137 @@ export default function App() {
   };
 
   const handleDeleteOrder = (orderId: string) => {
+    const target = orders.find((o) => o.id === orderId);
     setOrders((prev) => prev.filter((ord) => ord.id !== orderId));
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Commande ${target.orderNumber} supprimée.` : undefined,
+      'success'
+    );
+  };
+
+  const handleSaveShipment = (shipment: ShipmentRecord, isEdit: boolean) => {
+    if (isEdit) {
+      setShipments((prev) =>
+        prev.map((item) => (item.id === shipment.id ? shipment : item))
+      );
+    } else {
+      setShipments((prev) => [shipment, ...prev]);
+    }
+  };
+
+  const handleUpdateShipmentStatus = (shipmentId: string, status: ShipmentStatus) => {
+    const target = shipments.find((s) => s.id === shipmentId);
+    setShipments((prev) =>
+      prev.map((item) => (item.id === shipmentId ? { ...item, status } : item))
+    );
+    if (target?.orderId) {
+      const mappedOrderStatus: OrderStatus | null =
+        status === 'en_transit'
+          ? 'expediee'
+          : status === 'livree'
+            ? 'livree'
+            : status === 'retournee'
+              ? 'annulee'
+              : null;
+      if (mappedOrderStatus) {
+        setOrders((prev) =>
+          prev.map((ord) =>
+            ord.id === target.orderId ? { ...ord, status: mappedOrderStatus } : ord
+          )
+        );
+      }
+    }
+  };
+
+  const handleDeleteShipment = (shipmentId: string) => {
+    const target = shipments.find((s) => s.id === shipmentId);
+    setShipments((prev) => prev.filter((item) => item.id !== shipmentId));
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Expédition ${target.trackingCode} supprimée.` : undefined,
+      'success'
+    );
+  };
+
+  const handleSaveStaffAccount = (account: AdminAccount, isEdit: boolean) => {
+    if (isEdit) {
+      setStaffAccounts((prev) =>
+        prev.map((item) => (item.id === account.id ? account : item))
+      );
+    } else {
+      setStaffAccounts((prev) => [account, ...prev]);
+    }
+  };
+
+  const handleUpdateStaffRole = (accountId: string, role: AdminRole) => {
+    setStaffAccounts((prev) =>
+      prev.map((item) =>
+        item.id === accountId
+          ? { ...item, role, roleLabel: getRoleLabelForRole(role) }
+          : item
+      )
+    );
+  };
+
+  const handleDeleteStaffAccount = (accountId: string) => {
+    const target = staffAccounts.find((a) => a.id === accountId);
+    setStaffAccounts((prev) => prev.filter((item) => item.id !== accountId));
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Compte "${target.displayName}" supprimé.` : undefined,
+      'success'
+    );
+  };
+
+  const handleDeleteClientAccount = (clientId: string) => {
+    const target = clientAccounts.find((c) => c.id === clientId);
+    setClientAccounts((prev) => prev.filter((item) => item.id !== clientId));
+    if (clientSession?.id === clientId) {
+      setClientSession(null);
+      try {
+        localStorage.removeItem(STORAGE_KEYS.CLIENT_SESSION);
+      } catch {
+        // ignore
+      }
+    }
+    showToast(
+      'Élément supprimé avec succès',
+      target ? `Compte client "${target.fullName}" supprimé.` : undefined,
+      'success'
+    );
   };
 
   const handleResetDemoData = () => {
     setProducts(INITIAL_PRODUCTS);
     setOrders(INITIAL_ORDERS);
+    setCategories(DEFAULT_CATEGORIES);
+    setBrands(DEFAULT_BRANDS);
+    setShipments(DEFAULT_SHIPMENTS);
+    setStaffAccounts(DEFAULT_ADMIN_ACCOUNTS);
+    setClientAccounts(DEFAULT_CLIENT_ACCOUNTS);
     setCart([]);
     setWishlistIds([]);
     try {
       localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(INITIAL_PRODUCTS));
       localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(INITIAL_ORDERS));
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(DEFAULT_CATEGORIES));
+      localStorage.setItem(STORAGE_KEYS.BRANDS, JSON.stringify(DEFAULT_BRANDS));
+      localStorage.setItem(STORAGE_KEYS.SHIPMENTS, JSON.stringify(DEFAULT_SHIPMENTS));
+      localStorage.setItem(
+        STORAGE_KEYS.STAFF_ACCOUNTS,
+        JSON.stringify(DEFAULT_ADMIN_ACCOUNTS)
+      );
+      localStorage.setItem(
+        STORAGE_KEYS.CLIENT_ACCOUNTS,
+        JSON.stringify(DEFAULT_CLIENT_ACCOUNTS)
+      );
       localStorage.removeItem(STORAGE_KEYS.CART);
       localStorage.removeItem(STORAGE_KEYS.WISHLIST);
     } catch {
       // ignore
     }
+    showToast('Données initiales restaurées', 'Catalogue et comptes réinitialisés.', 'info');
   };
 
   const handleLoginSuccess = (session: AdminSession) => {
@@ -478,6 +763,7 @@ export default function App() {
         />
       ) : !adminSession ? (
         <AdminLoginView
+          accounts={staffAccounts}
           onLoginSuccess={handleLoginSuccess}
           onReturnToStorefront={returnToStorefront}
         />
@@ -485,11 +771,28 @@ export default function App() {
         <AdminDashboardView
           products={products}
           orders={orders}
+          categories={categories}
+          brands={brands}
+          shipments={shipments}
+          staffAccounts={staffAccounts}
+          clientAccounts={clientAccounts}
           adminSession={adminSession}
           onSaveProduct={handleSaveProduct}
           onDeleteProduct={handleDeleteProduct}
+          onSaveCategory={handleSaveCategory}
+          onDeleteCategory={handleDeleteCategory}
+          onSaveBrand={handleSaveBrand}
+          onDeleteBrand={handleDeleteBrand}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onDeleteOrder={handleDeleteOrder}
+          onSaveShipment={handleSaveShipment}
+          onUpdateShipmentStatus={handleUpdateShipmentStatus}
+          onDeleteShipment={handleDeleteShipment}
+          onSaveStaffAccount={handleSaveStaffAccount}
+          onUpdateStaffRole={handleUpdateStaffRole}
+          onDeleteStaffAccount={handleDeleteStaffAccount}
+          onDeleteClientAccount={handleDeleteClientAccount}
+          onShowToast={showToast}
           onResetDemoData={handleResetDemoData}
           onSwitchToStorefront={returnToStorefront}
           onLogout={handleAdminLogout}

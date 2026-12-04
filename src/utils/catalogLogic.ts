@@ -7,7 +7,8 @@ export type BrandName =
   | 'TOTAL'
   | 'WADFOW'
   | 'JORTAN'
-  | 'INGCO';
+  | 'INGCO'
+  | (string & {});
 
 export type ProductSection = 'selection' | 'offre_semaine' | 'nouveautes';
 
@@ -16,7 +17,8 @@ export type ProductCategory =
   | 'Outillage'
   | 'Bricolage'
   | 'Jardinage'
-  | 'Solaire';
+  | 'Solaire'
+  | (string & {});
 
 export interface Product {
   id: string;
@@ -60,10 +62,12 @@ export interface KpiStats {
 }
 
 /* ============================================================================
-   ADMIN MULTI-ACCOUNT AUTHENTICATION (OWNER + EMPLOYEES)
+   MULTI-ACTOR DASHBOARD AUTHENTICATION (ADMIN, MAGAZIN, EXPÉDITEUR)
    ============================================================================ */
 
-export type AdminRole = 'owner' | 'employee';
+export type AdminRole = 'owner' | 'magazin' | 'expediteur' | 'employee';
+
+export type DashboardTab = 'products' | 'taxonomy' | 'orders' | 'shipments' | 'users';
 
 export interface AdminAccount {
   id: string;
@@ -91,29 +95,242 @@ export const DEFAULT_ADMIN_ACCOUNTS: AdminAccount[] = [
     username: 'admin',
     email: 'admin@avero.tn',
     password: 'avero2026',
-    displayName: 'Direction AVERO (Propriétaire)',
+    displayName: 'Direction AVERO (Admin)',
     role: 'owner',
-    roleLabel: 'Propriétaire',
+    roleLabel: 'Admin',
+  },
+  {
+    id: 'acc-magazin-1',
+    username: 'magazin',
+    email: 'magazin@avero.tn',
+    password: 'stock2026',
+    displayName: 'Sami — Responsable Magazin',
+    role: 'magazin',
+    roleLabel: 'Magazin',
+  },
+  {
+    id: 'acc-expediteur-1',
+    username: 'expediteur',
+    email: 'expediteur@avero.tn',
+    password: 'livraison2026',
+    displayName: 'Walid — Service Expéditeur',
+    role: 'expediteur',
+    roleLabel: 'Expéditeur',
   },
   {
     id: 'acc-emp-1',
     username: 'vendeur',
     email: 'commercial@avero.tn',
     password: 'brico2026',
-    displayName: 'Karim — Service Commercial',
+    displayName: 'Karim — Magazin Commercial',
     role: 'employee',
-    roleLabel: 'Employé · Commercial',
-  },
-  {
-    id: 'acc-emp-2',
-    username: 'magasinier',
-    email: 'stock@avero.tn',
-    password: 'stock2026',
-    displayName: 'Sami — Gestionnaire Stock',
-    role: 'employee',
-    roleLabel: 'Employé · Stock',
+    roleLabel: 'Magazin · Commercial',
   },
 ];
+
+export function getAllowedTabsForRole(role: AdminRole): DashboardTab[] {
+  if (role === 'owner') {
+    return ['products', 'taxonomy', 'orders', 'shipments', 'users'];
+  }
+  if (role === 'expediteur') {
+    return ['shipments', 'orders'];
+  }
+  // magazin or employee
+  return ['products', 'taxonomy', 'orders'];
+}
+
+export function getDefaultTabForRole(role: AdminRole): DashboardTab {
+  return role === 'expediteur' ? 'shipments' : 'products';
+}
+
+export function getRoleLabelForRole(role: AdminRole): string {
+  if (role === 'owner') return 'Admin';
+  if (role === 'magazin') return 'Magazin';
+  if (role === 'expediteur') return 'Expéditeur';
+  return 'Magazin · Commercial';
+}
+
+/* ============================================================================
+   MANAGED CATEGORIES, BRANDS, SHIPMENTS & STAFF CRUD
+   ============================================================================ */
+
+export interface CatalogCategoryItem {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface CatalogBrandItem {
+  id: string;
+  name: string;
+  origin: string;
+  createdAt: string;
+}
+
+export type ShipmentStatus = 'en_preparation' | 'en_transit' | 'livree' | 'retournee';
+
+export interface ShipmentRecord {
+  id: string;
+  trackingCode: string;
+  orderNumber: string;
+  orderId?: string;
+  customerName: string;
+  customerPhone: string;
+  governorate: string;
+  address: string;
+  carrier: string;
+  codAmount: number;
+  status: ShipmentStatus;
+  createdAt: string;
+}
+
+export const DEFAULT_CATEGORIES: CatalogCategoryItem[] = [
+  {
+    id: 'cat-1',
+    name: 'Plomberie & Sanitaire',
+    description: 'Raccords laiton, tubes PVC, mitigeurs et accessoires sanitaires',
+    createdAt: '2026-10-01T08:00:00.000Z',
+  },
+  {
+    id: 'cat-2',
+    name: 'Outillage',
+    description: 'Outillage électroportatif, compresseurs, générateurs et pinces',
+    createdAt: '2026-10-01T08:00:00.000Z',
+  },
+  {
+    id: 'cat-3',
+    name: 'Bricolage',
+    description: 'Colles, mastics, électricité domestique et consommables',
+    createdAt: '2026-10-01T08:00:00.000Z',
+  },
+  {
+    id: 'cat-4',
+    name: 'Jardinage',
+    description: 'Terreaux, pulvérisateurs et entretien extérieur',
+    createdAt: '2026-10-01T08:00:00.000Z',
+  },
+  {
+    id: 'cat-5',
+    name: 'Solaire',
+    description: 'Projecteurs LED solaires haute puissance et éclairage autonome',
+    createdAt: '2026-10-01T08:00:00.000Z',
+  },
+];
+
+export const DEFAULT_BRANDS: CatalogBrandItem[] = [
+  { id: 'brd-1', name: 'AVERO PRO', origin: 'Tunisie · Gamme Pro', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-2', name: 'AVERO SANITAIRE', origin: 'Tunisie · Sanitaire', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-3', name: 'AVERO PVC', origin: 'Tunisie · Évacuation', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-4', name: 'AVERO', origin: 'Tunisie · Bricolage', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-5', name: 'EMTOP', origin: 'Outillage Industriel', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-6', name: 'TOTAL', origin: 'One-Stop Tools Station', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-7', name: 'WADFOW', origin: 'Équipement Pro', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-8', name: 'JORTAN', origin: 'Éclairage Solaire LED', createdAt: '2026-10-01T08:00:00.000Z' },
+  { id: 'brd-9', name: 'INGCO', origin: 'Outillage Professionnel', createdAt: '2026-10-01T08:00:00.000Z' },
+];
+
+export const DEFAULT_SHIPMENTS: ShipmentRecord[] = [
+  {
+    id: 'shp-1',
+    trackingCode: 'EXP-2026-501',
+    orderNumber: 'CMD-2026-1041',
+    orderId: 'ord-demo-1',
+    customerName: 'Mohamed Amine Ben Salah',
+    customerPhone: '22 458 910',
+    governorate: 'Tunis',
+    address: '18 Avenue Habib Bourguiba, La Marsa, Tunis',
+    carrier: 'Aramex Tunisie · Tournée Grand Tunis',
+    codAmount: 102.1,
+    status: 'en_preparation',
+    createdAt: '2026-11-24T10:10:00.000Z',
+  },
+  {
+    id: 'shp-2',
+    trackingCode: 'EXP-2026-502',
+    orderNumber: 'CMD-2026-1042',
+    orderId: 'ord-demo-2',
+    customerName: 'Hichem Trabelsi (Entreprise BTP)',
+    customerPhone: '55 812 300',
+    governorate: 'Sfax',
+    address: 'Route de Gabès Km 3, Sfax',
+    carrier: 'First Delivery · Sud Express',
+    codAmount: 263.0,
+    status: 'en_transit',
+    createdAt: '2026-11-23T16:45:00.000Z',
+  },
+];
+
+export function createCategoryItem(name: string, description: string): CatalogCategoryItem {
+  return {
+    id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: name.trim(),
+    description: description.trim() || 'Catégorie gérée depuis le tableau de bord',
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function createBrandItem(name: string, origin: string): CatalogBrandItem {
+  return {
+    id: `brd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: name.trim().toUpperCase(),
+    origin: origin.trim() || 'Distributeur officiel AVERO',
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function createShipmentRecord(
+  input: {
+    orderNumber: string;
+    orderId?: string;
+    customerName: string;
+    customerPhone: string;
+    governorate: string;
+    address: string;
+    carrier: string;
+    codAmount: number;
+    status?: ShipmentStatus;
+  },
+  existingCount = 0
+): ShipmentRecord {
+  const seq = String(501 + existingCount);
+  return {
+    id: `shp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    trackingCode: `EXP-2026-${seq}`,
+    orderNumber: input.orderNumber.trim() || `CMD-2026-${1040 + existingCount + 1}`,
+    orderId: input.orderId,
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone.trim(),
+    governorate: input.governorate.trim(),
+    address: input.address.trim(),
+    carrier: input.carrier.trim() || 'Livraison Interne AVERO',
+    codAmount: Number.isFinite(input.codAmount) ? Math.max(0, input.codAmount) : 0,
+    status: input.status || 'en_preparation',
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function createStaffAccount(input: {
+  displayName: string;
+  username: string;
+  email: string;
+  password: string;
+  role: AdminRole;
+}): AdminAccount {
+  return {
+    id: `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    displayName: input.displayName.trim(),
+    username: input.username.trim().toLowerCase(),
+    email: input.email.trim().toLowerCase(),
+    password: input.password.trim(),
+    role: input.role,
+    roleLabel: getRoleLabelForRole(input.role),
+  };
+}
+
+export function removeById<T extends { id: string }>(items: T[], id: string): T[] {
+  return items.filter((item) => item.id !== id);
+}
 
 /**
  * Checks whether a URL hash corresponds to the secret admin entry route.

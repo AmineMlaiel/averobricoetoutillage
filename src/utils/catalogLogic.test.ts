@@ -9,6 +9,16 @@ import {
   validateProductInput,
   isSecretAdminHash,
   authenticateAdminAccount,
+  getAllowedTabsForRole,
+  getDefaultTabForRole,
+  createCategoryItem,
+  createBrandItem,
+  createShipmentRecord,
+  createStaffAccount,
+  removeById,
+  DEFAULT_CATEGORIES,
+  DEFAULT_BRANDS,
+  DEFAULT_SHIPMENTS,
   authenticateClientAccount,
   validateClientRegistration,
   createClientAccountAndSession,
@@ -363,6 +373,61 @@ test('createDirectCodOrder builds single-product COD order and validates 8-digit
   assert.equal(codOrder.items.length, 1);
   assert.equal(codOrder.items[0].sku, 'ART04501');
 });
+
+test('Multi-actor roles (Admin, Magazin, Expéditeur) authenticate and enforce scoped dashboard tabs + CRUD helpers', () => {
+  const admin = authenticateAdminAccount('admin@avero.tn', 'avero2026');
+  const magazin = authenticateAdminAccount('magazin@avero.tn', 'stock2026');
+  const expediteur = authenticateAdminAccount('expediteur@avero.tn', 'livraison2026');
+
+  assert.equal(admin?.role, 'owner');
+  assert.equal(magazin?.role, 'magazin');
+  assert.equal(expediteur?.role, 'expediteur');
+
+  assert.deepEqual(getAllowedTabsForRole('owner'), [
+    'products',
+    'taxonomy',
+    'orders',
+    'shipments',
+    'users',
+  ]);
+  assert.deepEqual(getAllowedTabsForRole('magazin'), ['products', 'taxonomy', 'orders']);
+  assert.deepEqual(getAllowedTabsForRole('expediteur'), ['shipments', 'orders']);
+  assert.equal(getDefaultTabForRole('expediteur'), 'shipments');
+  assert.equal(getDefaultTabForRole('magazin'), 'products');
+
+  const newCat = createCategoryItem('Électricité', 'Câbles et tableaux');
+  const catsAfterDelete = removeById([...DEFAULT_CATEGORIES, newCat], newCat.id);
+  assert.equal(catsAfterDelete.length, DEFAULT_CATEGORIES.length);
+
+  const newBrand = createBrandItem('bosch', 'Outillage Pro');
+  assert.equal(newBrand.name, 'BOSCH');
+  assert.equal(removeById([...DEFAULT_BRANDS, newBrand], newBrand.id).length, DEFAULT_BRANDS.length);
+
+  const newShp = createShipmentRecord(
+    {
+      orderNumber: 'CMD-2026-1099',
+      customerName: 'Amine',
+      customerPhone: '22 111 222',
+      governorate: 'Tunis',
+      address: 'Charguia 2',
+      carrier: 'Aramex',
+      codAmount: 145,
+    },
+    DEFAULT_SHIPMENTS.length
+  );
+  assert.equal(newShp.trackingCode, 'EXP-2026-503');
+  assert.equal(removeById([...DEFAULT_SHIPMENTS, newShp], newShp.id).length, DEFAULT_SHIPMENTS.length);
+
+  const staff = createStaffAccount({
+    displayName: 'Nabil',
+    username: 'nabil',
+    email: 'nabil@avero.tn',
+    password: 'pass123',
+    role: 'expediteur',
+  });
+  assert.equal(staff.roleLabel, 'Expéditeur');
+});
+
 
 
 

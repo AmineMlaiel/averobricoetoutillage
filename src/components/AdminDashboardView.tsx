@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Package,
   Tag,
@@ -13,7 +13,6 @@ import {
   Eye,
   Sparkles,
   Wrench,
-  X,
   LogOut,
   Upload,
   ShoppingBag,
@@ -22,15 +21,29 @@ import {
   MapPin,
   UserCheck,
   Image as ImageIcon,
+  FolderKanban,
+  Truck,
+  Users,
 } from 'lucide-react';
 import {
   type Product,
   type BrandName,
   type ProductSection,
   type ProductCategory,
+  type AdminAccount,
+  type AdminRole,
   type AdminSession,
+  type ClientAccount,
   type CustomerOrder,
   type OrderStatus,
+  type DashboardTab,
+  type CatalogCategoryItem,
+  type CatalogBrandItem,
+  type ShipmentRecord,
+  type ShipmentStatus,
+  getAllowedTabsForRole,
+  getDefaultTabForRole,
+  createShipmentRecord,
   computeKpiStats,
   formatTND,
   filterProducts,
@@ -38,44 +51,51 @@ import {
   calculateDiscountPercent,
 } from '../utils/catalogLogic';
 import { ADMIN_IMAGE_PRESETS, type QuickImagePreset } from '../utils/productArtwork';
+import {
+  DeleteConfirmModal,
+  type DeleteConfirmTarget,
+} from './DeleteConfirmModal';
+import {
+  TaxonomyCrudPanel,
+  ShipmentsCrudPanel,
+  UsersCrudPanel,
+} from './DashboardCrudPanels';
+import { type ToastVariant } from './ToastContainer';
 
 interface AdminDashboardViewProps {
   products: Product[];
   orders: CustomerOrder[];
+  categories: CatalogCategoryItem[];
+  brands: CatalogBrandItem[];
+  shipments: ShipmentRecord[];
+  staffAccounts: AdminAccount[];
+  clientAccounts: ClientAccount[];
   adminSession: AdminSession;
   onSaveProduct: (product: Product, isEdit: boolean) => void;
   onDeleteProduct: (productId: string) => void;
+  onSaveCategory: (category: CatalogCategoryItem, isEdit: boolean) => void;
+  onDeleteCategory: (categoryId: string) => void;
+  onSaveBrand: (brand: CatalogBrandItem, isEdit: boolean) => void;
+  onDeleteBrand: (brandId: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onDeleteOrder: (orderId: string) => void;
+  onSaveShipment: (shipment: ShipmentRecord, isEdit: boolean) => void;
+  onUpdateShipmentStatus: (shipmentId: string, status: ShipmentStatus) => void;
+  onDeleteShipment: (shipmentId: string) => void;
+  onSaveStaffAccount: (account: AdminAccount, isEdit: boolean) => void;
+  onUpdateStaffRole: (accountId: string, role: AdminRole) => void;
+  onDeleteStaffAccount: (accountId: string) => void;
+  onDeleteClientAccount: (clientId: string) => void;
+  onShowToast: (title: string, description?: string, variant?: ToastVariant) => void;
   onResetDemoData: () => void;
   onSwitchToStorefront: () => void;
   onLogout: () => void;
 }
 
-const BRANDS: BrandName[] = [
-  'AVERO PRO',
-  'AVERO SANITAIRE',
-  'AVERO PVC',
-  'AVERO',
-  'EMTOP',
-  'TOTAL',
-  'WADFOW',
-  'JORTAN',
-  'INGCO',
-];
-
 const SECTIONS: { value: ProductSection; label: string }[] = [
   { value: 'selection', label: 'Notre sélection' },
   { value: 'offre_semaine', label: 'Offre De La Semaine' },
   { value: 'nouveautes', label: 'Nouveautés' },
-];
-
-const CATEGORIES: ProductCategory[] = [
-  'Plomberie & Sanitaire',
-  'Outillage',
-  'Bricolage',
-  'Jardinage',
-  'Solaire',
 ];
 
 const PROMO_BADGE_OPTIONS = [
@@ -171,26 +191,67 @@ function fileToOptimizedDataUrl(file: File): Promise<string> {
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   products,
   orders,
+  categories,
+  brands,
+  shipments,
+  staffAccounts,
+  clientAccounts,
   adminSession,
   onSaveProduct,
   onDeleteProduct,
+  onSaveCategory,
+  onDeleteCategory,
+  onSaveBrand,
+  onDeleteBrand,
   onUpdateOrderStatus,
   onDeleteOrder,
+  onSaveShipment,
+  onUpdateShipmentStatus,
+  onDeleteShipment,
+  onSaveStaffAccount,
+  onUpdateStaffRole,
+  onDeleteStaffAccount,
+  onDeleteClientAccount,
+  onShowToast,
   onResetDemoData,
   onSwitchToStorefront,
   onLogout,
 }) => {
-  const [activeTab, setActiveTab] = useState<'products' | 'orders'>('products');
+  const allowedTabs = getAllowedTabsForRole(adminSession.role);
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
+    getDefaultTabForRole(adminSession.role)
+  );
+  const [deleteTarget, setDeleteTarget] = useState<DeleteConfirmTarget | null>(null);
+
+  useEffect(() => {
+    const allowed = getAllowedTabsForRole(adminSession.role);
+    if (!allowed.includes(activeTab)) {
+      setActiveTab(getDefaultTabForRole(adminSession.role));
+    }
+  }, [adminSession.role, activeTab]);
+
+  const categoryNames = Array.from(
+    new Set([...categories.map((c) => c.name), ...products.map((p) => p.category)])
+  );
+  const brandNames = Array.from(
+    new Set([...brands.map((b) => b.name), ...products.map((p) => p.brand)])
+  );
+
+  const isAdmin = adminSession.role === 'owner';
+  const isExpediteur = adminSession.role === 'expediteur';
+  const isMagazin = adminSession.role === 'magazin' || adminSession.role === 'employee';
 
   // Product Form state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const [brand, setBrand] = useState<BrandName>('AVERO PRO');
+  const [brand, setBrand] = useState<BrandName>(brandNames[0] || 'AVERO PRO');
   const [sku, setSku] = useState('');
   const [price, setPrice] = useState('');
   const [oldPrice, setOldPrice] = useState('');
   const [section, setSection] = useState<ProductSection>('selection');
-  const [category, setCategory] = useState<ProductCategory>('Plomberie & Sanitaire');
+  const [category, setCategory] = useState<ProductCategory>(
+    categoryNames[0] || 'Plomberie & Sanitaire'
+  );
   const [inStock, setInStock] = useState<boolean>(true);
   const [discountBadge, setDiscountBadge] = useState<string>('AUTO');
   const [image, setImage] = useState(ADMIN_IMAGE_PRESETS[0].image);
@@ -199,7 +260,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     ADMIN_IMAGE_PRESETS[0].id
   );
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -243,11 +303,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     return true;
   });
 
-  const showToast = (msg: string) => {
-    setStatusBanner(msg);
-    setTimeout(() => {
-      setStatusBanner((prev) => (prev === msg ? null : prev));
-    }, 3500);
+  const showToast = (msg: string, variant: ToastVariant = 'success') => {
+    onShowToast(msg, undefined, variant);
   };
 
   const resetForm = () => {
@@ -391,28 +448,39 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0c4a6e]">
               <Wrench className="w-3.5 h-3.5" />
-              <span>Administration E-Commerce AVERO — Brico &amp; Outillage</span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold normal-case">
-                <UserCheck className="w-3 h-3 text-emerald-600" />
+              <span>
+                {isAdmin
+                  ? 'Espace Admin — AVERO Brico & Outillage'
+                  : isExpediteur
+                    ? 'Espace Expéditeur — Livraisons & Colis'
+                    : 'Espace Magazin — Produits, Stock & Catégories'}
+              </span>
+              <span
+                data-testid="active-role-badge"
+                className="inline-flex items-center gap-1 text-slate-600 text-[11px] font-bold normal-case"
+              >
+                <span aria-hidden="true">·</span>
+                <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
                 <span>
                   {adminSession.displayName} ({adminSession.roleLabel})
                 </span>
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
-              Gestion Autonome du Catalogue &amp; Commandes Clients
+              {isAdmin
+                ? 'Administration Globale : Catalogue, Commandes, Expéditions & Comptes'
+                : isExpediteur
+                  ? 'Gestion des Expéditions, Livraisons & Commandes à Expédier'
+                  : 'Gestion Magazin : Inventaire Produits, Catégories & Commandes'}
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {adminSession.role === 'owner' && (
+            {isAdmin && (
               <button
                 type="button"
-                onClick={() => {
-                  onResetDemoData();
-                  showToast('Catalogue et données initiales restaurés.');
-                }}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                onClick={onResetDemoData}
+                className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Réinitialiser le catalogue</span>
@@ -422,7 +490,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <button
               type="button"
               onClick={onSwitchToStorefront}
-              className="px-3.5 py-2 rounded-lg bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>Voir la Boutique</span>
@@ -432,7 +500,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               type="button"
               data-testid="admin-logout-btn"
               onClick={onLogout}
-              className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Déconnexion</span>
@@ -440,69 +508,114 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Navigation Tabs: Catalogue Produits vs Commandes Clients */}
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 border-t border-slate-100 pt-2">
-          <button
-            type="button"
-            data-testid="tab-admin-products"
-            onClick={() => setActiveTab('products')}
-            className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer ${
-              activeTab === 'products'
-                ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Package className="w-4 h-4" />
-            <span>Catalogue Produits ({products.length})</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="tab-admin-orders"
-            onClick={() => setActiveTab('orders')}
-            className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer ${
-              activeTab === 'orders'
-                ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Commandes ({orders.length})</span>
-            {pendingOrdersCount > 0 && (
-              <span
-                data-testid="pending-orders-badge"
-                className="px-1.5 py-0.5 rounded-full bg-[#dc2626] text-white text-[10px] font-black tabular-nums"
-              >
-                {pendingOrdersCount} nouv.
+        {/* Role-Aware Navigation Tabs */}
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto border-t border-slate-100 pt-2">
+          {allowedTabs.includes('products') && (
+            <button
+              type="button"
+              data-testid="tab-admin-products"
+              onClick={() => setActiveTab('products')}
+              className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'products'
+                  ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Package className="w-4 h-4" />
+              <span>
+                {isMagazin ? `Produits & Stock (${products.length})` : `Produits (${products.length})`}
               </span>
-            )}
-          </button>
+            </button>
+          )}
+
+          {allowedTabs.includes('taxonomy') && (
+            <button
+              type="button"
+              data-testid="tab-admin-taxonomy"
+              onClick={() => setActiveTab('taxonomy')}
+              className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'taxonomy'
+                  ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <FolderKanban className="w-4 h-4" />
+              <span>
+                {isAdmin
+                  ? `Catégories & Marques (${categories.length}/${brands.length})`
+                  : `Catégories (${categories.length})`}
+              </span>
+            </button>
+          )}
+
+          {allowedTabs.includes('shipments') && (
+            <button
+              type="button"
+              data-testid="tab-admin-shipments"
+              onClick={() => setActiveTab('shipments')}
+              className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'shipments'
+                  ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Truck className="w-4 h-4" />
+              <span>Expéditions &amp; Livraisons ({shipments.length})</span>
+            </button>
+          )}
+
+          {allowedTabs.includes('orders') && (
+            <button
+              type="button"
+              data-testid="tab-admin-orders"
+              onClick={() => setActiveTab('orders')}
+              className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'orders'
+                  ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>
+                {isExpediteur
+                  ? `Commandes à expédier (${orders.length})`
+                  : isMagazin
+                    ? `Commandes assignées (${orders.length})`
+                    : `Commandes (${orders.length})`}
+              </span>
+              {pendingOrdersCount > 0 && (
+                <span
+                  data-testid="pending-orders-badge"
+                  className="px-1.5 py-0.5 rounded bg-[#dc2626] text-white text-[10px] font-black tabular-nums"
+                >
+                  {pendingOrdersCount} nouv.
+                </span>
+              )}
+            </button>
+          )}
+
+          {allowedTabs.includes('users') && (
+            <button
+              type="button"
+              data-testid="tab-admin-users"
+              onClick={() => setActiveTab('users')}
+              className={`px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'users'
+                  ? 'border-[#0c4a6e] text-[#0c4a6e] bg-sky-50/50'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>
+                Utilisateurs ({staffAccounts.length + clientAccounts.length})
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* Status Notification Toast */}
-        {statusBanner && (
-          <div
-            role="status"
-            className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold"
-          >
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{statusBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStatusBanner(null)}
-              aria-label="Fermer la notification"
-              className="text-emerald-700 hover:text-emerald-900"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-
-        {activeTab === 'products' ? (
+        {activeTab === 'products' && allowedTabs.includes('products') ? (
           <>
             {/* ===============================================================
                 1. KPI SUMMARY CARDS (4 Cards)
@@ -708,7 +821,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) => setBrand(e.target.value as BrandName)}
                       className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0c4a6e]"
                     >
-                      {BRANDS.map((b) => (
+                      {brandNames.map((b) => (
                         <option key={b} value={b}>
                           {b}
                         </option>
@@ -793,7 +906,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) => setCategory(e.target.value as ProductCategory)}
                       className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0c4a6e]"
                     >
-                      {CATEGORIES.map((c) => (
+                      {categoryNames.map((c) => (
                         <option key={c} value={c}>
                           {c}
                         </option>
@@ -1005,7 +1118,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:border-[#0c4a6e]"
                   >
                     <option value="ALL">Toutes les catégories</option>
-                    {CATEGORIES.map((c) => (
+                    {categoryNames.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -1035,7 +1148,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:border-[#0c4a6e]"
                   >
                     <option value="ALL">Toutes les marques</option>
-                    {BRANDS.map((b) => (
+                    {brandNames.map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
@@ -1102,15 +1215,35 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               {sectionLabel(product.section)}
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
-                              <span
-                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextStock = !product.inStock;
+                                  onSaveProduct(
+                                    {
+                                      ...product,
+                                      inStock: nextStock,
+                                      secondaryBadge: nextStock
+                                        ? undefined
+                                        : 'RUPTURE DE STOCK',
+                                    },
+                                    true
+                                  );
+                                  onShowToast(
+                                    'Stock mis à jour',
+                                    `${product.name} : ${nextStock ? 'En stock' : 'Rupture'}`,
+                                    'info'
+                                  );
+                                }}
+                                title="Cliquer pour basculer la disponibilité en stock"
+                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
                                   product.inStock
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-red-100 text-red-800'
+                                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                    : 'bg-red-100 text-red-800 hover:bg-red-200'
                                 }`}
                               >
                                 {product.inStock ? 'En stock' : 'Rupture'}
-                              </span>
+                              </button>
                               {product.discountBadge && (
                                 <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                                   {product.discountBadge}
@@ -1135,6 +1268,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleStartEdit(product)}
+                                title="Modifier ce produit"
                                 aria-label={`Modifier ${product.name}`}
                                 className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                               >
@@ -1144,10 +1278,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  onDeleteProduct(product.id);
-                                  showToast(`Produit "${product.name}" supprimé.`);
-                                }}
+                                data-testid={`delete-product-${product.sku}`}
+                                onClick={() =>
+                                  setDeleteTarget({
+                                    entityLabel: 'Produit du catalogue',
+                                    itemName: product.name,
+                                    description: `SKU : ${product.sku} · ${product.brand} · ${formatTND(product.price)}`,
+                                    onConfirm: () => {
+                                      if (editingId === product.id) {
+                                        resetForm();
+                                      }
+                                      onDeleteProduct(product.id);
+                                    },
+                                  })
+                                }
+                                title="Supprimer ce produit"
                                 aria-label={`Supprimer ${product.name}`}
                                 className="px-2.5 py-1 rounded border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                               >
@@ -1164,6 +1309,42 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </section>
           </>
+        ) : activeTab === 'taxonomy' && allowedTabs.includes('taxonomy') ? (
+          <TaxonomyCrudPanel
+            canManageBrands={isAdmin}
+            products={products}
+            categories={categories}
+            brands={brands}
+            onSaveCategory={onSaveCategory}
+            onDeleteCategory={onDeleteCategory}
+            onSaveBrand={onSaveBrand}
+            onDeleteBrand={onDeleteBrand}
+            onRequestDelete={setDeleteTarget}
+            onShowToast={onShowToast}
+          />
+        ) : activeTab === 'shipments' && allowedTabs.includes('shipments') ? (
+          <ShipmentsCrudPanel
+            shipments={shipments}
+            orders={orders}
+            onSaveShipment={onSaveShipment}
+            onUpdateShipmentStatus={onUpdateShipmentStatus}
+            onDeleteShipment={onDeleteShipment}
+            onRequestDelete={setDeleteTarget}
+            onShowToast={onShowToast}
+          />
+        ) : activeTab === 'users' && allowedTabs.includes('users') ? (
+          <UsersCrudPanel
+            adminSession={adminSession}
+            staffAccounts={staffAccounts}
+            clientAccounts={clientAccounts}
+            orders={orders}
+            onSaveStaffAccount={onSaveStaffAccount}
+            onUpdateStaffRole={onUpdateStaffRole}
+            onDeleteStaffAccount={onDeleteStaffAccount}
+            onDeleteClientAccount={onDeleteClientAccount}
+            onRequestDelete={setDeleteTarget}
+            onShowToast={onShowToast}
+          />
         ) : (
           /* =================================================================
              TAB 2: COMMANDES CLIENTS (INCOMING ORDERS MANAGEMENT)
@@ -1415,7 +1596,41 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(isExpediteur || isAdmin) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const created = createShipmentRecord(
+                                    {
+                                      orderNumber: order.orderNumber,
+                                      orderId: order.id,
+                                      customerName: order.customerName,
+                                      customerPhone: order.customerPhone,
+                                      governorate: order.customerGovernorate,
+                                      address: order.customerAddress,
+                                      carrier: 'Livraison Express AVERO',
+                                      codAmount: order.subtotal,
+                                      status: 'en_preparation',
+                                    },
+                                    shipments.length
+                                  );
+                                  onSaveShipment(created, false);
+                                  onShowToast(
+                                    'Expédition générée',
+                                    `Bordereau ${created.trackingCode} créé pour ${order.orderNumber}.`,
+                                    'success'
+                                  );
+                                  setActiveTab('shipments');
+                                }}
+                                title="Créer un bordereau d'expédition pour cette commande"
+                                className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0c4a6e] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Truck className="w-3.5 h-3.5" />
+                                <span>Expédier</span>
+                              </button>
+                            )}
+
                             <select
                               aria-label={`Changer le statut de la commande ${order.orderNumber}`}
                               value={order.status}
@@ -1437,14 +1652,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => {
-                                onDeleteOrder(order.id);
-                                showToast(`Commande ${order.orderNumber} supprimée.`);
-                              }}
+                              data-testid={`delete-order-${order.orderNumber}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  entityLabel: 'Commande client',
+                                  itemName: `${order.orderNumber} — ${order.customerName}`,
+                                  description: `${order.customerGovernorate} · ${order.totalCount} article(s) · ${formatTND(order.subtotal)}`,
+                                  onConfirm: () => onDeleteOrder(order.id),
+                                })
+                              }
+                              title="Supprimer cette commande"
                               aria-label={`Supprimer la commande ${order.orderNumber}`}
-                              className="p-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
+                              <span>Supprimer</span>
                             </button>
                           </div>
                         </div>
@@ -1457,6 +1679,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </>
         )}
       </div>
+
+      {/* Unified Delete Confirmation Modal for ALL Actors (Admin, Magazin, Expéditeur) */}
+      <DeleteConfirmModal
+        target={deleteTarget}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

@@ -199,7 +199,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
             >
               <span className="flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-[#0c4a6e]" />
-                <span>Comptes configurés (1 Propriétaire + 2 Employés)</span>
+                <span>Comptes configurés (Admin, Magazin, Expéditeur)</span>
               </span>
               <ChevronDown
                 className={`w-4 h-4 text-slate-400 transition-transform ${
@@ -221,10 +221,12 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                           {acc.displayName}
                         </span>
                         <span
-                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
+                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded shrink-0 ${
                             acc.role === 'owner'
                               ? 'bg-amber-100 text-amber-800'
-                              : 'bg-sky-100 text-[#0c4a6e]'
+                              : acc.role === 'expediteur'
+                                ? 'bg-indigo-100 text-indigo-800'
+                                : 'bg-sky-100 text-[#0c4a6e]'
                           }`}
                         >
                           {acc.roleLabel}
@@ -237,6 +239,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
                     <button
                       type="button"
+                      data-testid={`quick-fill-${acc.username}`}
                       onClick={() => handleQuickFill(acc)}
                       className="px-2.5 py-1 rounded bg-slate-100 hover:bg-[#0c4a6e] hover:text-white text-slate-700 text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
                     >
