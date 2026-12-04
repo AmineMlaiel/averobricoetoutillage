@@ -21,6 +21,7 @@ import {
   SearchX,
   ChevronRight,
   Tag,
+  Lock,
 } from 'lucide-react';
 import {
   type Product,
@@ -1360,7 +1361,18 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
             <p>© {new Date().getFullYear()} AVERO — Brico &amp; Outillage Tunisie — Tous droits réservés.</p>
-            <p>Prix affichés en Dinar Tunisien (TND) TTC.</p>
+            <div className="flex items-center gap-4">
+              <p>Prix affichés en Dinar Tunisien (TND) TTC.</p>
+              <button
+                type="button"
+                data-testid="footer-admin-login-btn"
+                onClick={onSecretAdminTrigger}
+                className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white font-semibold transition-colors cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Espace Administration</span>
+              </button>
+            </div>
           </div>
         </div>
       </footer>

@@ -18,10 +18,13 @@ import {
   MapPin,
 } from 'lucide-react';
 import {
+  type AdminAccount,
+  type AdminSession,
   type ClientAccount,
   type ClientSession,
   type CustomerOrder,
   type OrderStatus,
+  authenticateAdminAccount,
   authenticateClientAccount,
   validateClientRegistration,
   createClientAccountAndSession,
@@ -38,8 +41,11 @@ interface ClientAuthModalProps {
   onClose: () => void;
   clientSession: ClientSession | null;
   clientAccounts: ClientAccount[];
+  staffAccounts?: AdminAccount[];
   orders: CustomerOrder[];
   onLoginSuccess: (session: ClientSession) => void;
+  onStaffLoginSuccess?: (session: AdminSession) => void;
+  onOpenAdminLogin?: () => void;
   onRegisterSuccess: (account: ClientAccount, session: ClientSession) => void;
   onLogout: () => void;
 }
@@ -81,8 +87,11 @@ export const ClientAuthModal: React.FC<ClientAuthModalProps> = ({
   onClose,
   clientSession,
   clientAccounts,
+  staffAccounts = [],
   orders,
   onLoginSuccess,
+  onStaffLoginSuccess,
+  onOpenAdminLogin,
   onRegisterSuccess,
   onLogout,
 }) => {
@@ -134,17 +143,32 @@ export const ClientAuthModal: React.FC<ClientAuthModalProps> = ({
       loginPassword,
       clientAccounts
     );
-    if (!session) {
-      setLoginError(
-        'Email/Téléphone ou mot de passe incorrect. Veuillez vérifier vos identifiants ou créer un compte.'
-      );
+    if (session) {
+      onLoginSuccess(session);
+      setLoginIdentifier('');
+      setLoginPassword('');
+      onClose();
       return;
     }
 
-    onLoginSuccess(session);
-    setLoginIdentifier('');
-    setLoginPassword('');
-    onClose();
+    if (onStaffLoginSuccess && staffAccounts.length > 0) {
+      const staffSession = authenticateAdminAccount(
+        loginIdentifier,
+        loginPassword,
+        staffAccounts
+      );
+      if (staffSession) {
+        onStaffLoginSuccess(staffSession);
+        setLoginIdentifier('');
+        setLoginPassword('');
+        onClose();
+        return;
+      }
+    }
+
+    setLoginError(
+      'Email/Téléphone ou mot de passe incorrect. Veuillez vérifier vos identifiants ou créer un compte.'
+    );
   };
 
   const handleRegisterSubmit = (e: React.FormEvent) => {
@@ -728,10 +752,26 @@ export const ClientAuthModal: React.FC<ClientAuthModalProps> = ({
               )}
             </div>
 
-            {/* Footer assurance */}
-            <div className="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-center gap-2 text-[11px] text-slate-500 shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0c4a6e]" />
-              <span>Suivi rapide de vos commandes et garantie AVERO Tunisie</span>
+            {/* Footer assurance + direct link to protected Admin Login Page */}
+            <div className="bg-slate-50 border-t border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#0c4a6e]" />
+                <span>Garantie AVERO Tunisie</span>
+              </span>
+              {onOpenAdminLogin && (
+                <button
+                  type="button"
+                  data-testid="modal-open-admin-login"
+                  onClick={() => {
+                    onClose();
+                    onOpenAdminLogin();
+                  }}
+                  className="inline-flex items-center gap-1 font-bold text-slate-600 hover:text-[#0c4a6e] transition-colors cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>Connexion Administration</span>
+                </button>
+              )}
             </div>
           </div>
         )}

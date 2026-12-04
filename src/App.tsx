@@ -23,6 +23,8 @@ import {
   getRoleLabelForRole,
   calculateCartTotals,
   isSecretAdminHash,
+  isAdminLoginRoute,
+  canRolePerformAdminAction,
   createCustomerOrder,
   createDirectCodOrder,
 } from './utils/catalogLogic';
@@ -54,26 +56,26 @@ const STORAGE_KEYS = {
 
 export default function App() {
   const [activeView, setActiveView] = useState<'storefront' | 'admin'>(() => {
-    if (typeof window !== 'undefined' && isSecretAdminHash(window.location.hash)) {
+    if (
+      typeof window !== 'undefined' &&
+      isAdminLoginRoute(window.location.pathname, window.location.hash)
+    ) {
       return 'admin';
     }
     return 'storefront';
   });
 
-  const [adminSession, setAdminSession] = useState<AdminSession | null>(() => {
+  // Admin session is strictly in-memory (never persisted to sessionStorage/localStorage)
+  // so every fresh visit, reload, or return from storefront requires email + password login.
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
+
+  useEffect(() => {
     try {
-      const saved = sessionStorage.getItem(STORAGE_KEYS.ADMIN_SESSION);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.id && parsed.role) {
-          return parsed;
-        }
-      }
+      sessionStorage.removeItem(STORAGE_KEYS.ADMIN_SESSION);
     } catch {
       // ignore
     }
-    return null;
-  });
+  }, []);
 
   const [products, setProducts] = useState<Product[]>(() => {
     try {
@@ -307,30 +309,28 @@ export default function App() {
   }, []);
 
   const returnToStorefront = useCallback(() => {
+    // Lock the admin portal whenever returning to the public storefront so no visitor
+    // can re-enter the dashboard without entering an email address and password.
+    setAdminSession(null);
     setActiveView('storefront');
-    if (typeof window !== 'undefined' && isSecretAdminHash(window.location.hash)) {
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search
-      );
+    if (
+      typeof window !== 'undefined' &&
+      isAdminLoginRoute(window.location.pathname, window.location.hash)
+    ) {
+      window.history.replaceState(null, '', '/' + window.location.search);
     }
   }, []);
 
   const handleAdminLogout = useCallback(() => {
     setAdminSession(null);
-    try {
-      sessionStorage.removeItem(STORAGE_KEYS.ADMIN_SESSION);
-    } catch {
-      // ignore
-    }
-    returnToStorefront();
-  }, [returnToStorefront]);
+    setActiveView('admin');
+    showToast('Déconnexion effectuée', 'Veuillez vous reconnecter pour accéder au tableau de bord.', 'info');
+  }, [showToast]);
 
-  // Listen to secret URL hash (#admin or #avero-admin)
+  // Listen to protected URL hash (#admin, #login, #avero-admin)
   useEffect(() => {
     const handleHashChange = () => {
-      if (isSecretAdminHash(window.location.hash)) {
+      if (isAdminLoginRoute(window.location.pathname, window.location.hash)) {
         openAdminPortal();
       }
     };
@@ -516,8 +516,9 @@ export default function App() {
     );
   };
 
-  // Dashboard CRUD handlers (Admin, Magazin, Expéditeur)
+  // Dashboard CRUD handlers (strictly guarded by authenticated AdminSession & Role)
   const handleSaveProduct = (product: Product, isEdit: boolean) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     if (isEdit) {
       setProducts((prev) =>
         prev.map((item) => (item.id === product.id ? product : item))
@@ -528,6 +529,7 @@ export default function App() {
   };
 
   const handleDeleteProduct = (productId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     const target = products.find((p) => p.id === productId);
     setProducts((prev) => prev.filter((item) => item.id !== productId));
     setCart((prev) => prev.filter((item) => item.productId !== productId));
@@ -540,6 +542,7 @@ export default function App() {
   };
 
   const handleSaveCategory = (category: CatalogCategoryItem, isEdit: boolean) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     if (isEdit) {
       const existing = categories.find((c) => c.id === category.id);
       setCategories((prev) =>
@@ -558,6 +561,7 @@ export default function App() {
   };
 
   const handleDeleteCategory = (categoryId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     const target = categories.find((c) => c.id === categoryId);
     setCategories((prev) => prev.filter((item) => item.id !== categoryId));
     showToast(
@@ -568,6 +572,7 @@ export default function App() {
   };
 
   const handleSaveBrand = (brand: CatalogBrandItem, isEdit: boolean) => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     if (isEdit) {
       const existing = brands.find((b) => b.id === brand.id);
       setBrands((prev) => prev.map((item) => (item.id === brand.id ? brand : item)));
@@ -584,6 +589,7 @@ export default function App() {
   };
 
   const handleDeleteBrand = (brandId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     const target = brands.find((b) => b.id === brandId);
     setBrands((prev) => prev.filter((item) => item.id !== brandId));
     showToast(
@@ -594,12 +600,14 @@ export default function App() {
   };
 
   const handleUpdateOrderStatus = (orderId: string, status: OrderStatus) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     setOrders((prev) =>
       prev.map((ord) => (ord.id === orderId ? { ...ord, status } : ord))
     );
   };
 
   const handleDeleteOrder = (orderId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     const target = orders.find((o) => o.id === orderId);
     setOrders((prev) => prev.filter((ord) => ord.id !== orderId));
     showToast(
@@ -610,6 +618,7 @@ export default function App() {
   };
 
   const handleSaveShipment = (shipment: ShipmentRecord, isEdit: boolean) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     if (isEdit) {
       setShipments((prev) =>
         prev.map((item) => (item.id === shipment.id ? shipment : item))
@@ -620,6 +629,7 @@ export default function App() {
   };
 
   const handleUpdateShipmentStatus = (shipmentId: string, status: ShipmentStatus) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     const target = shipments.find((s) => s.id === shipmentId);
     setShipments((prev) =>
       prev.map((item) => (item.id === shipmentId ? { ...item, status } : item))
@@ -644,6 +654,7 @@ export default function App() {
   };
 
   const handleDeleteShipment = (shipmentId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'any_staff')) return;
     const target = shipments.find((s) => s.id === shipmentId);
     setShipments((prev) => prev.filter((item) => item.id !== shipmentId));
     showToast(
@@ -654,6 +665,7 @@ export default function App() {
   };
 
   const handleSaveStaffAccount = (account: AdminAccount, isEdit: boolean) => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     if (isEdit) {
       setStaffAccounts((prev) =>
         prev.map((item) => (item.id === account.id ? account : item))
@@ -664,6 +676,7 @@ export default function App() {
   };
 
   const handleUpdateStaffRole = (accountId: string, role: AdminRole) => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     setStaffAccounts((prev) =>
       prev.map((item) =>
         item.id === accountId
@@ -674,6 +687,7 @@ export default function App() {
   };
 
   const handleDeleteStaffAccount = (accountId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     const target = staffAccounts.find((a) => a.id === accountId);
     setStaffAccounts((prev) => prev.filter((item) => item.id !== accountId));
     showToast(
@@ -684,6 +698,7 @@ export default function App() {
   };
 
   const handleDeleteClientAccount = (clientId: string) => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     const target = clientAccounts.find((c) => c.id === clientId);
     setClientAccounts((prev) => prev.filter((item) => item.id !== clientId));
     if (clientSession?.id === clientId) {
@@ -702,6 +717,7 @@ export default function App() {
   };
 
   const handleResetDemoData = () => {
+    if (!canRolePerformAdminAction(adminSession, 'owner')) return;
     setProducts(INITIAL_PRODUCTS);
     setOrders(INITIAL_ORDERS);
     setCategories(DEFAULT_CATEGORIES);
@@ -735,11 +751,15 @@ export default function App() {
 
   const handleLoginSuccess = (session: AdminSession) => {
     setAdminSession(session);
-    try {
-      sessionStorage.setItem(STORAGE_KEYS.ADMIN_SESSION, JSON.stringify(session));
-    } catch {
-      // ignore
+    setActiveView('admin');
+    if (typeof window !== 'undefined' && !isSecretAdminHash(window.location.hash)) {
+      window.history.replaceState(null, '', '#admin');
     }
+    showToast(
+      `Connexion réussie (${session.roleLabel})`,
+      `Bienvenue, ${session.displayName}`,
+      'success'
+    );
   };
 
   return (
@@ -808,8 +828,11 @@ export default function App() {
         onClose={() => setClientModalOpen(false)}
         clientSession={clientSession}
         clientAccounts={clientAccounts}
+        staffAccounts={staffAccounts}
         orders={orders}
         onLoginSuccess={handleClientLoginSuccess}
+        onStaffLoginSuccess={handleLoginSuccess}
+        onOpenAdminLogin={openAdminPortal}
         onRegisterSuccess={handleClientRegisterSuccess}
         onLogout={handleClientLogout}
       />

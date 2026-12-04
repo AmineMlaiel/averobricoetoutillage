@@ -133,7 +133,7 @@ export function getAllowedTabsForRole(role: AdminRole): DashboardTab[] {
     return ['products', 'taxonomy', 'orders', 'shipments', 'users'];
   }
   if (role === 'expediteur') {
-    return ['shipments', 'orders'];
+    return ['shipments', 'orders', 'products'];
   }
   // magazin or employee
   return ['products', 'taxonomy', 'orders'];
@@ -333,15 +333,47 @@ export function removeById<T extends { id: string }>(items: T[], id: string): T[
 }
 
 /**
- * Checks whether a URL hash corresponds to the secret admin entry route.
+ * Checks whether a URL hash corresponds to the protected Admin/Staff login route.
  */
 export function isSecretAdminHash(hash: string): boolean {
   const normalized = (hash || '').trim().toLowerCase();
   return (
     normalized === '#admin' ||
     normalized === '#/admin' ||
+    normalized === '#login' ||
+    normalized === '#/login' ||
     normalized === '#avero-admin' ||
     normalized === '#/avero-admin'
+  );
+}
+
+/**
+ * Checks whether either the URL pathname (/admin, /login) or hash targets the protected login portal.
+ */
+export function isAdminLoginRoute(pathname: string, hash: string): boolean {
+  const cleanPath = (pathname || '').trim().toLowerCase().replace(/\/+$/, '');
+  if (cleanPath === '/admin' || cleanPath === '/login' || cleanPath === '/avero-admin') {
+    return true;
+  }
+  return isSecretAdminHash(hash);
+}
+
+/**
+ * Enforces explicit role-based authorization before executing dashboard actions.
+ */
+export function canRolePerformAdminAction(
+  session: AdminSession | null,
+  requiredScope: 'owner' | 'any_staff' = 'any_staff'
+): boolean {
+  if (!session) return false;
+  if (requiredScope === 'owner') {
+    return session.role === 'owner';
+  }
+  return (
+    session.role === 'owner' ||
+    session.role === 'magazin' ||
+    session.role === 'expediteur' ||
+    session.role === 'employee'
   );
 }
 

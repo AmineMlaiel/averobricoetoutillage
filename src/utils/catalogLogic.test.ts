@@ -8,6 +8,8 @@ import {
   calculateCartTotals,
   validateProductInput,
   isSecretAdminHash,
+  isAdminLoginRoute,
+  canRolePerformAdminAction,
   authenticateAdminAccount,
   getAllowedTabsForRole,
   getDefaultTabForRole,
@@ -391,7 +393,7 @@ test('Multi-actor roles (Admin, Magazin, Expéditeur) authenticate and enforce s
     'users',
   ]);
   assert.deepEqual(getAllowedTabsForRole('magazin'), ['products', 'taxonomy', 'orders']);
-  assert.deepEqual(getAllowedTabsForRole('expediteur'), ['shipments', 'orders']);
+  assert.deepEqual(getAllowedTabsForRole('expediteur'), ['shipments', 'orders', 'products']);
   assert.equal(getDefaultTabForRole('expediteur'), 'shipments');
   assert.equal(getDefaultTabForRole('magazin'), 'products');
 
@@ -427,6 +429,27 @@ test('Multi-actor roles (Admin, Magazin, Expéditeur) authenticate and enforce s
   });
   assert.equal(staff.roleLabel, 'Expéditeur');
 });
+
+test('isAdminLoginRoute and canRolePerformAdminAction enforce protected login routes and owner-only actions', () => {
+  assert.equal(isAdminLoginRoute('/admin', ''), true);
+  assert.equal(isAdminLoginRoute('/login', ''), true);
+  assert.equal(isAdminLoginRoute('/', '#admin'), true);
+  assert.equal(isAdminLoginRoute('/', '#login'), true);
+  assert.equal(isAdminLoginRoute('/', ''), false);
+
+  const admin = authenticateAdminAccount('admin@avero.tn', 'avero2026');
+  const magazin = authenticateAdminAccount('magazin@avero.tn', 'stock2026');
+  const expediteur = authenticateAdminAccount('expediteur@avero.tn', 'livraison2026');
+
+  assert.equal(canRolePerformAdminAction(null, 'any_staff'), false);
+  assert.equal(canRolePerformAdminAction(null, 'owner'), false);
+  assert.equal(canRolePerformAdminAction(admin, 'owner'), true);
+  assert.equal(canRolePerformAdminAction(magazin, 'owner'), false);
+  assert.equal(canRolePerformAdminAction(expediteur, 'owner'), false);
+  assert.equal(canRolePerformAdminAction(magazin, 'any_staff'), true);
+  assert.equal(canRolePerformAdminAction(expediteur, 'any_staff'), true);
+});
+
 
 
 

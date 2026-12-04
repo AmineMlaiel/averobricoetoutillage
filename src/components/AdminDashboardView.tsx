@@ -24,6 +24,7 @@ import {
   FolderKanban,
   Truck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   type Product,
@@ -242,6 +243,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const isMagazin = adminSession.role === 'magazin' || adminSession.role === 'employee';
 
   // Product Form state
+  const [showProductForm, setShowProductForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [brand, setBrand] = useState<BrandName>(brandNames[0] || 'AVERO PRO');
@@ -309,6 +311,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const resetForm = () => {
     setEditingId(null);
+    setShowProductForm(false);
     setName('');
     setBrand('AVERO PRO');
     setSku('');
@@ -364,6 +367,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const handleStartEdit = (product: Product) => {
     setActiveTab('products');
+    setShowProductForm(true);
     setEditingId(product.id);
     setName(product.name);
     setBrand(product.brand);
@@ -523,7 +527,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             >
               <Package className="w-4 h-4" />
               <span>
-                {isMagazin ? `Produits & Stock (${products.length})` : `Produits (${products.length})`}
+                {isMagazin
+                  ? `Produits & Stock (${products.length})`
+                  : isExpediteur
+                    ? `Liste Produits (${products.length})`
+                    : `Produits (${products.length})`}
               </span>
             </button>
           )}
@@ -706,11 +714,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </section>
 
             {/* ===============================================================
-                2. ADD / EDIT PRODUCT FORM + DIRECT FILE UPLOAD + PRESETS
+                2. COLLAPSIBLE ADD / EDIT PRODUCT FORM (Opens on demand)
                =============================================================== */}
+            {(showProductForm || editingId !== null) && (
             <section
               aria-label="Formulaire d'ajout ou modification de produit"
-              className="bg-white border border-slate-200 rounded-xl p-6"
+              data-testid="product-editor-form-section"
+              className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200">
                 <div>
@@ -733,15 +743,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </p>
                 </div>
 
-                {editingId && (
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  >
-                    Annuler la modification
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-testid="close-product-form-btn"
+                  onClick={resetForm}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{editingId ? 'Annuler la modification' : 'Fermer le formulaire'}</span>
+                </button>
               </div>
 
               {/* Quick Image Presets */}
@@ -1079,23 +1089,42 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </div>
               </form>
             </section>
+            )}
 
             {/* ===============================================================
-                3. PRODUCT MANAGEMENT TABLE (Search, Filters & CRUD)
+                3. PRODUCT MANAGEMENT TABLE (Always Visible Above the Fold)
                =============================================================== */}
             <section
               aria-label="Tableau de gestion des produits"
               className="bg-white border border-slate-200 rounded-xl overflow-hidden"
             >
-              <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-slate-900">
-                    Catalogue Produits ({filteredTableProducts.length} sur {products.length})
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Toute modification ou suppression est immédiatement répercutée sur la
-                    boutique AVERO.
-                  </p>
+              <div className="p-5 border-b border-slate-200 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      Liste des Produits ({filteredTableProducts.length} sur {products.length})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Consultez, modifiez ou supprimez n'importe quel produit du catalogue en temps réel.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="toggle-add-product-btn"
+                    onClick={() => {
+                      if (showProductForm && !editingId) {
+                        setShowProductForm(false);
+                      } else {
+                        setEditingId(null);
+                        setShowProductForm(true);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[#0c4a6e] hover:bg-[#08334e] text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{showProductForm && !editingId ? 'Masquer le formulaire' : 'Ajouter un produit'}</span>
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
